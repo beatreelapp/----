@@ -7,7 +7,7 @@ import modal
 
 app = modal.App("robin-second-character-v01")
 image = (modal.Image.debian_slim(python_version="3.11")
-    .apt_install("blender")
+    .apt_install("blender", "python3-numpy")
     .add_local_file("modal/build_character_v01.py", "/root/build_character_v01.py"))
 
 @app.function(image=image, cpu=1, memory=4096, timeout=360)
