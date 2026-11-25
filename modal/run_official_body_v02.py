@@ -3,7 +3,8 @@ import io,os,subprocess,zipfile
 import modal
 app=modal.App("robin-character-official-base-v02")
 image=(modal.Image.debian_slim(python_version="3.11")
-       .apt_install("blender","python3-numpy","ca-certificates")
+       .apt_install("blender","python3-numpy","ca-certificates",
+           "libegl1","libgl1","libx11-6","libxrender1","libxkbcommon0","libsm6")
        .add_local_file("modal/build_official_body_v02.py","/root/build_official_body_v02.py")
        .add_local_file("assets/human-base-meshes-bundle-v1.4.1.zip","/root/human-base-meshes-bundle-v1.4.1.zip"))
 OUTPUTS=["body_report_v02.json","body_front.png","body_side.png","body_back.png",
