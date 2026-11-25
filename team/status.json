@@ -1,8 +1,8 @@
 {
   "status": "success",
-  "checked_at": "2026-11-25T20:23:35.932477+00:00",
-  "run_id": 45694150368,
-  "run_url": "https://github.com/beatreelapp/----/actions/runs/45694150368",
+  "checked_at": "2026-11-25T20:29:47.969418+00:00",
+  "run_id": 45695391461,
+  "run_url": "https://github.com/beatreelapp/----/actions/runs/45695391461",
   "gemini_status": "no_images",
   "message_ar": "✅ اكتمل تشغيل البناء — مراجعة الصور",
   "inspection_excerpt": "لا توجد صور كافية لعمل فحص بصري بعد.",
