@@ -19,7 +19,7 @@ jobs:
       - name: Install free CPU Blender (no Modal, no paid service)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender libegl1 libgl1 libopengl0 libxrender1 libxi6 libxkbcommon0
       - name: Make independent v0.5 working copy and 5 QA images
         run: blender -b -t 2 --python team/build_v05_working.py
       - name: Upload versioned Blender work and visual diagnostics
