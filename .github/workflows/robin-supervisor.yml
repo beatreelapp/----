@@ -31,11 +31,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Retrieve latest successful preview for Gemini without rerunning Blender
-        if: ${{ github.event.workflow_run.conclusion == 'success' }}
+        if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
         shell: bash
         run: |
           mkdir -p supervisor_input
-          run_id="${{ github.event.workflow_run.id }}"
+          run_id="${{ github.event.workflow_run.id }}"\n          if [ -z "$run_id" ]; then run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow makehuman-v04.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"; fi
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name human-connected-body-v04 --dir supervisor_input || true
           ls -lh supervisor_input/ || true
       - name: Check latest build, get error or pictures, ask Gemini, publish status
