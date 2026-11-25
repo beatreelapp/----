@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import subprocess
 import urllib.error
 import urllib.parse
@@ -184,11 +185,23 @@ def gemini_check(conclusion, summary, steps, shots, report):
             data=data, method="POST",
             headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
         try:
-            with urllib.request.urlopen(req,timeout=85) as r:
-                obj=json.load(r)
+            obj=None
+            for attempt in range(3):
+                try:
+                    with urllib.request.urlopen(req,timeout=85) as r:
+                        obj=json.load(r)
+                    break
+                except urllib.error.HTTPError as transient:
+                    if transient.code in (429,500,502,503,504) and attempt<2:
+                        time.sleep((attempt+1)*8)
+                        continue
+                    raise
             content=obj["candidates"][0]["content"]["parts"]
             return ("\\n".join(x.get("text","") for x in content)).strip(),"ok"
         except urllib.error.HTTPError as e:
+            if e.code in (429,500,502,503,504):
+                rejected.append(model+" HTTP "+str(e.code)+" after retries")
+                continue
             if e.code in (404,400):
                 try:
                     detail=json.loads(e.read().decode("utf-8","replace")).get("error",{}).get("message","")
