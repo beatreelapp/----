@@ -1,0 +1,51 @@
+name: Robin - Continuous Gemini Stage Inspector
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'preview/v05/**'
+      - 'team/incremental_inspector.py'
+      - 'team/auto_supervisor.py'
+      - '.github/workflows/robin-incremental-inspection.yml'
+  schedule:
+    - cron: '43 9 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: robin-incremental-inspection
+  cancel-in-progress: false
+jobs:
+  inspect_current_stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPOSITORY: ${{ github.repository }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Inspect partial model even when unfinished
+        run: python team/incremental_inspector.py
+      - name: Save inspection status and prioritized fixes
+        if: always()
+        run: |
+          git config user.name "robin-studio-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add team/inspection_state.json team/inspection_latest.md 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Robin Gemini incremental inspection [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - name: Preserve QA output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robin-stage-inspection
+          path: |
+            team/inspection_state.json
+            team/inspection_latest.md
+          retention-days: 7
+          if-no-files-found: ignore
