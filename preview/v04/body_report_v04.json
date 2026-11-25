@@ -1,0 +1,22 @@
+{
+  "stage": "v0.4_official_MakeHuman_connected_base",
+  "source_url": "https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj",
+  "source_license": "CC0 1.0 (as stated in base.obj header)",
+  "mesh_name": "NEW_CHARACTER_BODY_CC0_EDITABLE",
+  "vertex_count": 13380,
+  "face_count": 13378,
+  "dimensions_m": [
+    1.0248,
+    0.4367,
+    1.72
+  ],
+  "height_m": 1.72,
+  "garments_fused": false,
+  "garment_meshes": [],
+  "t_pose_verified": false,
+  "rig_ready": false,
+  "teeth_checked": false,
+  "reference_likeness_checked": false,
+  "status": "BASE_IMPORTED_NEEDS_VISUAL_QA",
+  "warning": "Default human base, not yet tailored to target silhouette, T-pose or realistic skin."
+}
