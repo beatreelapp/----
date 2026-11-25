@@ -11,7 +11,7 @@ os.makedirs(OUT,exist_ok=True)
 bpy.ops.object.select_all(action="SELECT");bpy.ops.object.delete(use_global=False)
 scene=bpy.context.scene;scene.unit_settings.system="METRIC"
 before=set(bpy.data.objects)
-bpy.ops.wm.obj_import(filepath=SRC)
+bpy.ops.wm.obj_import(filepath=SRC,forward_axis="NEGATIVE_Z",up_axis="Y",use_split_objects=False)
 objs=[o for o in bpy.data.objects if o not in before and o.type=="MESH"]
 if not objs:raise RuntimeError("MakeHuman OBJ import returned no mesh")
 body=max(objs,key=lambda o:len(o.data.vertices))
@@ -20,10 +20,10 @@ if len(body.data.vertices)<5000:raise RuntimeError("Suspiciously low vertex coun
 for o in objs:
     if o!=body:
         o.hide_render=True
-# OBJ coordinate system is Y-up, +Z forward. Convert Y-up -> Blender Z-up.
-body.rotation_euler=(math.pi/2,0,0)
-bpy.context.view_layer.objects.active=body;body.select_set(True)
-bpy.ops.object.transform_apply(location=False,rotation=True,scale=False)
+# Blender OBJ importer already converts MakeHuman's Y-up file to Z-up.
+# Do NOT rotate again: it would tip the model sideways.
+bpy.context.view_layer.objects.active=body
+body.select_set(True)
 def dimensions(o):
     b=[o.matrix_world @ Vector(v) for v in o.bound_box]
     low=Vector(tuple(min(x[i] for x in b) for i in range(3)))
