@@ -1,10 +1,10 @@
 {
   "status": "success",
-  "checked_at": "2026-11-25T21:39:05.197508+00:00",
+  "checked_at": "2026-11-25T21:46:44.219716+00:00",
   "run_id": 45695947584,
   "run_url": "https://github.com/beatreelapp/----/actions/runs/45695947584",
-  "gemini_status": "http_error",
+  "gemini_status": "connection_error",
   "message_ar": "✅ اكتمل تشغيل البناء — مراجعة الصور",
-  "inspection_excerpt": "تعذر إجراء فحص Gemini (HTTP 503).",
+  "inspection_excerpt": "تعذر إتمام الفحص مع Gemini حالياً.",
   "issue_url": "https://github.com/beatreelapp/----/issues/1"
 }\n
