@@ -6,6 +6,8 @@ on:
   push:
     paths:
       - 'team/autonomous_manager.py'
+      - 'team/auto_supervisor.py'
+      - 'preview/v05/**'
       - '.github/workflows/robin-autonomous.yml'
 permissions:
   contents: write
@@ -54,7 +56,7 @@ jobs:
       GH_REPOSITORY: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
-      - name: Inspect latest published v0.4 orthographic images with Gemini
+      - name: Inspect published v0.5 five-view female-body geometry with Gemini
         run: python team/auto_supervisor.py
       - name: Preserve inspector report
         if: always()
