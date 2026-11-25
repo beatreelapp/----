@@ -1,0 +1,23 @@
+{
+  "version": "v0.5-working-base",
+  "build_status": "WORKING_COPY_ONLY",
+  "source": "verified CC0 MakeHuman v0.4",
+  "height_cm_measured": 172.0,
+  "vertex_count": 13380,
+  "face_count": 13378,
+  "design_targets_cm": {
+    "height": 172,
+    "bust": 108,
+    "waist": 76,
+    "hips": 116
+  },
+  "bust_cm_measured": null,
+  "waist_cm_measured": null,
+  "hips_cm_measured": null,
+  "t_pose_verified": false,
+  "a_leg_clearance_verified": false,
+  "rig_ready": false,
+  "walk_cycle_tested": false,
+  "pass": false,
+  "next_action": "Apply topology-preserving morphs and arm/leg rest-pose corrections; measure actual mesh circumferences; run deformation tests before approval."
+}
