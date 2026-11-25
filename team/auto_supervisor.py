@@ -23,7 +23,7 @@ TOKEN = os.environ["GH_TOKEN"]
 GEMINI = os.environ.get("GEMINI_API_KEY", "")
 ISSUE_TITLE = "🎬 تقرير المفتش — استوديو روبن"
 STATUS_PATH = "team/status.json"
-WORKFLOW_PATH = "makehuman-v03.yml"
+WORKFLOW_PATH = "makehuman-v04.yml"
 VALID_CONCLUSIONS = {"success", "failure", "cancelled", "timed_out", "skipped"}
 
 def api(method, path, body=None, raw=False):
@@ -90,13 +90,13 @@ def error_summary(run_id):
 
 def get_success_images(run_id):
     artifacts=api("GET",f"/repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=30").get("artifacts",[])
-    found=next((a for a in artifacts if a.get("name") in ("human-connected-body-v03","official-human-body-base-v02") and not a.get("expired")),None)
+    found=next((a for a in artifacts if a.get("name") in ("human-connected-body-v04","human-connected-body-v03","official-human-body-base-v02") and not a.get("expired")),None)
     if not found: return [], None, "لا توجد صور بناء محفوظة."
     # GitHub Actions has already downloaded this artifact locally where possible.
     local=Path("supervisor_input")
     if local.is_dir():
         shots=[(n,(local/n).read_bytes()) for n in ("body_front.png","body_side.png","body_back.png") if (local/n).is_file()]
-        jp=next((local/n for n in ("body_report_v03.json","body_report_v02.json") if (local/n).is_file()),None)
+        jp=next((local/n for n in ("body_report_v04.json","body_report_v03.json","body_report_v02.json") if (local/n).is_file()),None)
         if shots:
             try: report=json.loads(jp.read_text(encoding="utf-8")) if jp else None
             except ValueError: report=None
@@ -111,7 +111,7 @@ def get_success_images(run_id):
                 if options:
                     b=z.read(options[0])
                     if len(b)<3_500_000:shots.append((name,b))
-            options=[x for x in z.namelist() if x.endswith("/body_report_v03.json") or x=="body_report_v03.json" or x.endswith("/body_report_v02.json") or x=="body_report_v02.json"]
+            options=[x for x in z.namelist() if x.endswith("/body_report_v04.json") or x=="body_report_v04.json" or x.endswith("/body_report_v03.json") or x=="body_report_v03.json" or x.endswith("/body_report_v02.json") or x=="body_report_v02.json"]
             if options:report=json.loads(z.read(options[0]))
         return shots,report,None
     except Exception:
