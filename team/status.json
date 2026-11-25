@@ -1,10 +1,10 @@
 {
   "status": "failure",
-  "checked_at": "2026-11-25T20:18:22.621754+00:00",
-  "run_id": 45692518842,
-  "run_url": "https://github.com/beatreelapp/----/actions/runs/45692518842",
-  "gemini_status": "http_error",
+  "checked_at": "2026-11-25T20:20:42.045972+00:00",
+  "run_id": 45693967128,
+  "run_url": "https://github.com/beatreelapp/----/actions/runs/45693967128",
+  "gemini_status": "no_compatible_model",
   "message_ar": "❌ فشل بناء الجسم",
-  "inspection_excerpt": "فشل اتصال Gemini (HTTP 404). يمكن فحص حالة الحصة أو النموذج.",
+  "inspection_excerpt": "فشلت النماذج المتاحة في قبول طلب الفحص.",
   "issue_url": "https://github.com/beatreelapp/----/issues/1"
 }\n
