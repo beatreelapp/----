@@ -156,6 +156,7 @@ def gemini_check(conclusion, summary, steps, shots, report):
 
     data=json.dumps({"contents":[{"role":"user","parts":parts}],
         "generationConfig":{"temperature":0.1,"maxOutputTokens":1400}}).encode()
+    rejected=[]
     for model in eligible[:3]:
         req=urllib.request.Request(
             "https://generativelanguage.googleapis.com/v1beta/"
@@ -168,11 +169,17 @@ def gemini_check(conclusion, summary, steps, shots, report):
             content=obj["candidates"][0]["content"]["parts"]
             return ("\\n".join(x.get("text","") for x in content)).strip(),"ok"
         except urllib.error.HTTPError as e:
-            if e.code in (404,400):continue
+            if e.code in (404,400):
+                try:
+                    detail=json.loads(e.read().decode("utf-8","replace")).get("error",{}).get("message","")
+                except Exception:
+                    detail=""
+                rejected.append(redact(model+" HTTP "+str(e.code)+": "+detail[:240]))
+                continue
             return f"تعذر إجراء فحص Gemini (HTTP {e.code}).","http_error"
         except Exception:
             return "تعذر إتمام الفحص مع Gemini حالياً.","connection_error"
-    return "فشلت النماذج المتاحة في قبول طلب الفحص.","no_compatible_model"
+    return "فشلت نماذج Gemini المتاحة في قبول الطلب: "+"; ".join(rejected)[:650],"no_compatible_model"
 
 def publish_status(status):
     payload=json.dumps(status,ensure_ascii=False,indent=2)+"\\n"
