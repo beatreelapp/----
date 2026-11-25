@@ -24,7 +24,7 @@ TOKEN = os.environ["GH_TOKEN"]
 GEMINI = os.environ.get("GEMINI_API_KEY", "")
 ISSUE_TITLE = "🎬 تقرير المفتش — استوديو روبن"
 STATUS_PATH = "team/status.json"
-WORKFLOW_PATH = "makehuman-v04.yml"
+WORKFLOW_PATH = "robin-v05-free-worker.yml"
 VALID_CONCLUSIONS = {"success", "failure", "cancelled", "timed_out", "skipped"}
 
 def api(method, path, body=None, raw=False):
@@ -90,6 +90,14 @@ def error_summary(run_id):
     return ("\\n".join(snippets))[-7500:],steps
 
 def get_success_images(run_id):
+    published_v05=Path("preview/v05")
+    names=("robin_front.png","robin_back.png","robin_left.png","robin_right.png","robin_three_quarter.png")
+    if all((published_v05/n).is_file() for n in names):
+        shots=[(n,(published_v05/n).read_bytes()) for n in names]
+        rp=published_v05/"qa_report.json"
+        report=json.loads(rp.read_text()) if rp.is_file() else None
+        return shots,report,None
+
     artifacts=api("GET",f"/repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=30").get("artifacts",[])
     found=next((a for a in artifacts if a.get("name") in ("human-connected-body-v04","human-connected-body-v03","official-human-body-base-v02") and not a.get("expired")),None)
     if not found: return [], None, "لا توجد صور بناء محفوظة."
@@ -139,10 +147,10 @@ def gemini_check(conclusion, summary, steps, shots, report):
             +json.dumps(steps,ensure_ascii=False)+"\\nالسجل:\\n"+summary[:6700])
         parts=[{"text":prompt}]
     elif conclusion=="success" and shots:
-        prompt=("أنت المفتش البصري الصارم في استوديو روبن. اقرأ مهمة ROBIN v0.5: المطلوب جسم امرأة بالغة بطول 172 سم ومحيط صدر 108 سم وخصر 76 سم وورك 116 سم؛ ذراعان T وساقان A متباعدتان دون تشوه، وشبكة متصلة قابلة للتحريك. هذه صور Blender الحقيقية للنسخة v0.4 وليست النسخة المطلوبة. "
+        prompt=("أنت المفتش البصري الصارم في استوديو روبن. اقرأ مهمة ROBIN v0.5: المطلوب جسم امرأة بالغة بطول 172 سم ومحيط صدر 108 سم وخصر 76 سم وورك 116 سم؛ ذراعان T وساقان A متباعدتان دون تشوه، وشبكة متصلة قابلة للتحريك. هذه صور Blender الحقيقية لنسخة العمل v0.5 وليست نسخة نهائية. "
           "افحص الشكل والخصر والورك وتناسق الجسم ووضعية T-pose وما يمكن رؤيته. "
-          "افصل قياسات التصميم المطلوبة عن القياسات الفعلية غير المتوفرة. افحص هل v0.4 تصلح أساساً للتعديل؛ ضع خطة تعديل مرحلية دقيقة ولا تدع أنها نفذت. اذكر أن الصورة المرجعية الجديدة غير مرفوعة بعد. "
-          "الملابس يجب أن تبقى منفصلة، ولا تغيّر روبن الأصلية. اكتب تقريراً بالعربية لا يزيد عن 250 كلمة. "
+          "افصل قياسات التصميم المطلوبة عن القياسات الفعلية غير المتوفرة. افحص هل v0.5 تصلح أساساً للتعديل؛ ضع خطة تعديل مرحلية دقيقة ولا تدع أنها نفذت. اذكر أن الصورة المرجعية الجديدة غير مرفوعة بعد. "
+          "الملابس يجب أن تبقى منفصلة، ولا تغيّر روبن الأصلية. قارن كل زاوية بوصف المرأة البالغة ذات القوام الممتلئ المتناسق. الصورة المرجعية نفسها غير متاحة فلا تدع أنك رأيتها أو تقيس من الصورة. حدد أخطاء الشكل والذراعين والفخذين مع أولويات إصلاح دقيقة وثقة كل ملاحظة. اكتب تقريراً بالعربية لا يزيد عن 450 كلمة. "
           "بيانات هندسية: "+json.dumps(report or {},ensure_ascii=False)[:4500])
         parts=[{"text":prompt}]
         for name,b in shots:
