@@ -41,3 +41,5 @@ for url in URLS:
 else:
     print("All download methods failed:\n" + "\n".join(errors),file=sys.stderr)
     sys.exit(1)
+
+# Attempt one new build after moving download to GitHub runner; no automatic periodic retries.
