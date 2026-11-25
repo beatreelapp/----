@@ -23,11 +23,15 @@ scene.unit_settings.scale_length=1.0
 with bpy.data.libraries.load(LIB,link=False) as (src,dst):
     names=list(src.objects)
     coll_names=list(src.collections)
-    female=[n for n in names if "realistic_body_female" in n.lower()]
-    # Prefer exact Blender asset by its published name.
-    if not female:
-        female=[n for n in names if "female" in n.lower() and "body" in n.lower()]
-    collection_matches=[n for n in coll_names if "realistic_body_female" in n.lower()]
+    def tokens(name):
+        import re
+        return set(re.findall(r"[a-z]+",name.lower().replace("_"," ").replace("-"," ")))
+    def score(name):
+        t=tokens(name)
+        if not {"female","body"}.issubset(t): return -1
+        return (20 if "realistic" in t else 0)+(8 if "real" in t else 0)-(30 if "stylized" in t else 0)
+    female=sorted((n for n in names if score(n)>0),key=score,reverse=True)
+    collection_matches=sorted((n for n in coll_names if score(n)>0),key=score,reverse=True)
     if female:
         dst.objects=[female[0]]
         dst.collections=[]
@@ -35,7 +39,10 @@ with bpy.data.libraries.load(LIB,link=False) as (src,dst):
         dst.collections=[collection_matches[0]]
         dst.objects=[]
     else:
-        raise RuntimeError("Realistic female base asset not found. Candidate objects: "+repr(names[:80]))
+        raise RuntimeError(
+            "Realistic female asset not found in datablocks. "
+            +"Object examples: "+repr(names[:80])
+            +" Collection examples: "+repr(coll_names[:80]))
 
 objects=[]
 for obj in dst.objects:
