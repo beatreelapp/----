@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - 'modal/run_character_v01.py'
+      - 'modal/build_character_v01.py'
   workflow_dispatch:
 
 permissions:
