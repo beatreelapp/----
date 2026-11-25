@@ -1,0 +1,57 @@
+{
+  "version": "autonomous-manager-v1",
+  "checked_utc": "2026-11-25T21:55:55.350452+00:00",
+  "source": "v0.4",
+  "v04_asset_checks": {
+    "body_front.png": {
+      "width": 600,
+      "height": 820,
+      "bytes": 347545
+    },
+    "body_side.png": {
+      "width": 600,
+      "height": 820,
+      "bytes": 319048
+    },
+    "body_back.png": {
+      "width": 600,
+      "height": 820,
+      "bytes": 346376
+    },
+    "glb": {
+      "bytes": 626504,
+      "valid_header": true
+    },
+    "geometry": {
+      "vertex_count": 13380,
+      "face_count": 13378,
+      "height_m": 1.72,
+      "t_pose_verified": false,
+      "rig_ready": false
+    }
+  },
+  "errors": [],
+  "workers": {
+    "director": "ACTIVE",
+    "geometry_qa": "PASS",
+    "blender": "WAITING_FOR_VERSIONED_V05_IMPLEMENTATION",
+    "gemini": "INDEPENDENT_INSPECTION_WORKFLOW",
+    "publisher": "V04_PREVIEW_AVAILABLE"
+  },
+  "approved_design_cm": {
+    "height": 172,
+    "bust": 108,
+    "waist": 76,
+    "hips": 116
+  },
+  "v05": "NOT_BUILT",
+  "approval_policy": "Autonomous technical fixes allowed only in versioned files; no paid compute, no source overwrite.",
+  "free_budget": {
+    "modal_runs_per_day": 0,
+    "paid_api_calls": 0,
+    "github_manager_checks_per_day": 1
+  },
+  "next_action": "Implement topology-preserving v0.5 morph + T arms / A legs, then Blender measurement and animation QA",
+  "gemini_must_review": true,
+  "user_can_override": true
+}
