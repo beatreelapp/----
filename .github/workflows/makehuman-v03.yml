@@ -1,0 +1,38 @@
+name: New Character - Connected Human Base v0.3
+on:
+  push:
+    paths:
+      - 'modal/run_makehuman_v03.py'
+      - 'modal/build_makehuman_v03.py'
+      - 'modal/fetch_makehuman_v03.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: robin-connected-body-v03
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Retrieve CC0 connected human base
+        run: python modal/fetch_makehuman_v03.py
+      - name: Install Modal
+        run: python -m pip install "modal>=1.0,<2.0"
+      - name: Build human character base using Blender on Modal
+        run: python -m modal run modal/run_makehuman_v03.py
+      - name: Save Blender and GLB and 3 diagnostic views
+        uses: actions/upload-artifact@v4
+        with:
+          name: human-connected-body-v03
+          path: makehuman_v03_output/
+          retention-days: 7
+          if-no-files-found: error
