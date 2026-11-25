@@ -2,7 +2,7 @@ name: Robin - Automatic supervisor and status
 # Reports completion of the Blender pipeline; never re-runs the expensive job.
 on:
   workflow_run:
-    workflows: ["New Character - Official Body Base v0.2", "New Character - Connected Human Base v0.3", "New Character - Skin-only Human Base v0.4"]
+    workflows: ["New Character - Official Body Base v0.2", "New Character - Connected Human Base v0.3", "New Character - Connected Human Base v0.4"]
     types: [completed]
   workflow_dispatch:
   push:
