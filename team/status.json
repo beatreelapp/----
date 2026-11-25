@@ -1,10 +1,5 @@
 {
-  "status": "success",
-  "checked_at": "2026-11-25T20:31:12.932074+00:00",
-  "run_id": 45695585759,
-  "run_url": "https://github.com/beatreelapp/----/actions/runs/45695585759",
-  "gemini_status": "no_compatible_model",
-  "message_ar": "✅ اكتمل تشغيل البناء — مراجعة الصور",
-  "inspection_excerpt": "فشلت نماذج Gemini المتاحة في قبول الطلب: models/gemini-2.5-flash HTTP 404: This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.c; models/gemini-2.5-flash-preview-tts HTTP 400: Image input modality is not enabled for models/gemini-2.5-flash-preview-tts; models/gemini-2.5-flash-lite HTTP 404: This model models/gem",
-  "issue_url": "https://github.com/beatreelapp/----/issues/1"
+  "status": "no_completed_build",
+  "checked_at": "2026-11-25T20:32:53.560829+00:00",
+  "message_ar": "لا يوجد بناء v0.2 مكتمل حتى الآن."
 }\n
