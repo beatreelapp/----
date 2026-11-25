@@ -1,0 +1,32 @@
+name: Robin v0.5 - Free Blender Working Base
+on:
+  push:
+    paths:
+      - 'team/build_v05_working.py'
+      - '.github/workflows/robin-v05-free-worker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: robin-v05-free-worker
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install free CPU Blender (no Modal, no paid service)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
+      - name: Make independent v0.5 working copy and 5 QA images
+        run: blender -b -t 2 --python team/build_v05_working.py
+      - name: Upload versioned Blender work and visual diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robin-v05-working-base-five-views
+          path: build/v05/
+          retention-days: 7
+          if-no-files-found: warn
