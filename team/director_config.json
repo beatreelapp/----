@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "mode": "autonomous",
+  "daily_gemini_dispatch_limit": 1,
+  "allow_paid_cloud_builds": false,
+  "allow_overwrite_original": false,
+  "allow_artistic_changes_within_approved_spec": true,
+  "approved_spec": "team/ROBIN_V05_STRICT_BODY_BRIEF.md",
+  "required_qa_before_publish": true
+}
