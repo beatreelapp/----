@@ -2,7 +2,7 @@ name: Robin - Automatic supervisor and status
 # Reports completion of the Blender pipeline; never re-runs the expensive job.
 on:
   workflow_run:
-    workflows: ["New Character - Official Body Base v0.2", "New Character - Connected Human Base v0.3"]
+    workflows: ["New Character - Official Body Base v0.2", "New Character - Connected Human Base v0.3", "New Character - Skin-only Human Base v0.4"]
     types: [completed]
   workflow_dispatch:
   push:
@@ -36,7 +36,7 @@ jobs:
         run: |
           mkdir -p supervisor_input
           run_id="${{ github.event.workflow_run.id }}"
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name human-connected-body-v03 --dir supervisor_input || true
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name human-connected-body-v04 --dir supervisor_input || true
           ls -lh supervisor_input/ || true
       - name: Check latest build, get error or pictures, ask Gemini, publish status
         run: python team/auto_supervisor.py
