@@ -36,6 +36,15 @@ input[type=url],input[type=password]{width:100%;margin:4px 0 9px;direction:ltr;f
 <button id="testBridge">اختبار الاتصال</button><p id="connection">غير متصل</p>
 <p class="note">لا تضع رموزاً سرية في GitHub؛ هذا الحقل للاستخدام المستقبلي فقط بعد إنشاء خادم خاص.</p>
 </section>
+<section id="supervisor-panel"><h2>📋 أين وصل العمل؟</h2>
+<div id="supervisor-status" style="border:1px solid #53617a;border-radius:9px;padding:10px;line-height:1.75" aria-live="polite">جاري جلب آخر حالة محفوظة...</div>
+<div class="controls" style="margin-top:8px">
+<button type="button" id="refresh-supervisor">تحديث الحالة</button>
+<a id="supervisor-run" style="display:none;color:#65d7cd;align-self:center" target="_blank" rel="noopener">تفاصيل البناء</a>
+<a id="supervisor-issue" style="display:none;color:#65d7cd;align-self:center" target="_blank" rel="noopener">تقرير Gemini</a>
+</div>
+<p class="note">تُحدَّث الحالة تلقائياً بعد انتهاء اختبار البناء. إظهار تقرير هنا لا يعني بدء إصلاح جديد أو تشغيل Modal.</p>
+</section>
 <section id="ai-team"><h2>🤖 فريق الاستوديو</h2>
 <p class="note">لوحة متابعة حقيقية للملفات والمهام. التنفيذ الفعلي يتم عبر GitHub Actions، وليس مباشرة داخل المتصفح.</p>
 <div class="controls" style="flex-direction:column">
@@ -61,6 +70,25 @@ el('testBridge').onclick=async()=>{
  }catch(e){el('connection').textContent='تعذر الاتصال: '+e.message;}
 };
 setTimeout(()=>{if(!openModel)error('تعذر تحميل Three.js. تأكد من الإنترنت والمتصفح.')},15000);
+
+async function updateSupervisor(){
+ const elStatus=el('supervisor-status');
+ elStatus.textContent='أبحث عن آخر تقرير...';
+ try{
+  const response=await fetch('./team/status.json?refresh='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('no-report');
+  const result=await response.json();
+  const title=result.message_ar||'لا توجد حالة مؤكدة';
+  const gemini=result.gemini_status==='ok'?'Gemini: تقرير جاهز':result.gemini_status==='not_configured'?'Gemini: المفتاح غير مهيّأ':'Gemini: '+(result.gemini_status||'لم يكتمل');
+  elStatus.textContent=title+'\n'+gemini+'\n'+(result.inspection_excerpt||'')+'\nآخر تحديث: '+(result.checked_at||'غير معروف');
+  for(const [id,url] of [['supervisor-run',result.run_url],['supervisor-issue',result.issue_url]]){
+   const a=el(id);a.style.display=url&&/^https:\/\/github\.com\//.test(url)?'inline':'none';
+   if(url&&/^https:\/\/github\.com\//.test(url))a.href=url;
+  }
+ }catch(e){elStatus.textContent='لم يُنشر التقرير الآلي بعد. يمكن متابعة الاختبارات في GitHub Actions.'}
+}
+el('refresh-supervisor').onclick=updateSupervisor;
+updateSupervisor();
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
