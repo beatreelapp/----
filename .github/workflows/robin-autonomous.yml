@@ -1,0 +1,66 @@
+name: Robin Autonomous Studio - Free Director and Workers
+on:
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'team/autonomous_manager.py'
+      - '.github/workflows/robin-autonomous.yml'
+permissions:
+  contents: write
+  actions: read
+  issues: write
+concurrency:
+  group: robin-autonomous-free
+  cancel-in-progress: false
+jobs:
+  director_and_qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Independent geometry and preview QA (no Modal, no paid API)
+        run: python team/autonomous_manager.py
+      - name: Publish manager state
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "robin-studio-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f team/manager_status.json ]; then
+            git add team/manager_status.json
+            git commit -m "Robin autonomous daily director status" || true
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - name: Preserve diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robin-director-diagnostics
+          path: team/manager_status.json
+          retention-days: 3
+  gemini_inspector:
+    needs: director_and_qa
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GH_REPOSITORY: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect latest published v0.4 orthographic images with Gemini
+        run: python team/auto_supervisor.py
+      - name: Preserve inspector report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robin-autonomous-inspector-report
+          path: supervisor_output/
+          retention-days: 3
+          if-no-files-found: ignore
