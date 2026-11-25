@@ -17,12 +17,12 @@ User-provided Blender asset library inspected locally on 2026-11-25. The ZIP hol
 ## Important: no unsafe assumptions
 - The actual .blend datablocks have NOT yet been inspected in Blender. Listed names were inferred from provided thumbnails.
 - Teeth, a bone-based armature, weights, topology quality and proportions are **not yet verified**.
-- The ZIP does not state a license. Do not upload the original bundle or derivatives to the PUBLIC repository until the rights are verified.
+- Official Blender project documentation for the exact **human-base-meshes-bundle-v1.4.1.zip** explicitly identifies it as **CC0**: https://projects.blender.org/blender/blender/commit/4c4293010c2e21122b54681cd22556b727efbb11 . License verified for this official bundle, but avoid uploading the large archive into GitHub; prefer use of the official source URL and runtime download or asset extraction. No need to publish the user's original copy.
 - Do not add skeleton geometry inside the visible body by default: use anatomy as a guide; animation requires armature rigging.
 - Preserve original ZIP untouched. If licensed, stage a private copy for Blender/Modal, and perform a separate inspection prior to merging into the new character.
 
 ## Requested inspection process
-1. Inspect actual asset datablocks and license.
+1. Inspect the actual asset datablocks (official bundle license verified as CC0).
 2. Pick adult realistic female base mesh, reference skeleton, skull and jaw, inspect for tooth objects.
 3. Check separation of garments, T-pose, scale, hands and face.
 4. Generate a visual comparison sheet and a JSON audit.
