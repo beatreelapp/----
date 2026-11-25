@@ -22,11 +22,11 @@ p,.note{line-height:1.65}.note{color:#b6c5da;font-size:12px}
 input[type=url],input[type=password]{width:100%;margin:4px 0 9px;direction:ltr;font-size:12px}
 @media(max-width:680px){main{display:flex;flex-direction:column;height:auto}#viewport{height:55dvh;order:0}aside{order:1}}
 </style></head><body>
-<header><h1>🧵 استوديو روبن الذكي</h1><label class="filebtn" for="choose">📂 اختر روبن GLB</label><input id="choose" type="file" accept=".glb,model/gltf-binary"></header>
+<header><h1>🧵 استوديو روبن الذكي</h1><label class="filebtn" for="choose">📂 افتح ملف GLB</label><input id="choose" type="file" accept=".glb,model/gltf-binary"></header>
 <main><aside>
 <div id="status">جاري بدء محرك المعاينة...</div><div id="error"></div>
 <section><h2>المعاينة ثلاثية الأبعاد</h2>
-<div class="controls"><button id="front" disabled>أمام</button><button id="side" disabled>جانب</button><button id="back" disabled>خلف</button><button id="fit" disabled>توسيط</button></div>
+<div class="controls"><button id="latest">الجسم الجديد v0.4</button><button id="front" disabled>أمام</button><button id="side" disabled>جانب</button><button id="back" disabled>خلف</button><button id="fit" disabled>توسيط</button></div>
 <p class="note">اختر ملف GLB يدوياً. اسحب بإصبعك لتدوير روبن، وبإصبعين للتقريب. لا يُرفع الملف إلى GitHub.</p>
 </section>
 <section><h2>اتصال خادم Google</h2>
@@ -55,7 +55,7 @@ input[type=url],input[type=password]{width:100%;margin:4px 0 9px;direction:ltr;f
 <p class="note">📝 <a style="color:#65d7cd" href="https://github.com/beatreelapp/----/actions/workflows/robin-team-audit.yml" target="_blank" rel="noopener">تقارير الفريق والصور</a><br>لا يتم تخزين مفاتيح الخدمة داخل صفحة الاستوديو.</p>
 </section>
 <section><h2>المرحلة الحالية</h2><p class="note">✅ كود معاينة GLB وتحريك الكاميرا<br>🟡 نشر GitHub Pages لم يُفعّل بعد<br>🟡 خادم Google لم يُنشَر بعد<br>⛔ لا توجد تعديلات ذكاء اصطناعي فعّالة حتى الآن</p></section>
-</aside><div id="viewport"><div id="placeholder"><strong>📂 اختر ملف روبن</strong><small>المعاينة تبدأ فارغة لتبقى خفيفة على الهاتف</small></div></div></main>
+</aside><div id="viewport"><div id="placeholder"><strong>📂 النموذج الجديد سيُحمّل تلقائياً</strong><small>المعاينة تبدأ فارغة لتبقى خفيفة على الهاتف</small></div></div></main>
 <script>
 const el=id=>document.getElementById(id);let openModel=null;
 function message(s){el('status').textContent=s}
@@ -108,5 +108,18 @@ function view(x,y,z){const d=size*1.8;camera.position.copy(center).add(new THREE
 function fit(){const b=new THREE.Box3().setFromObject(model);if(b.isEmpty())throw Error('ملف GLB لا يحتوي هندسة قابلة للعرض');b.getCenter(center);size=Math.max(.0001,...b.getSize(new THREE.Vector3()).toArray());view(0,.12,1);}
 openModel=async file=>{try{if(!file.name.toLowerCase().endsWith('.glb'))throw Error('اختر GLB');message('أحمّل مجسم روبن...');const buffer=await file.arrayBuffer();const gltf=await new Promise((yes,no)=>new GLTFLoader().parse(buffer,'',yes,no));if(model)scene.remove(model);model=gltf.scene;scene.add(model);fit();el('placeholder').style.display='none';for(const id of ['front','side','back','fit'])el(id).disabled=false;message('تم فتح '+file.name+' — '+(file.size/1048576).toFixed(1)+' MB');}catch(e){error('فشل فتح GLB: '+e.message);}};
 el('front').onclick=()=>view(0,.10,1);el('side').onclick=()=>view(1,.10,0);el('back').onclick=()=>view(0,.10,-1);el('fit').onclick=fit;
-function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,camera)}loop();message('محرك العرض جاهز. اختر ملف روبن GLB.');
+async function showLatest(){
+ try {
+   const response=await fetch('./preview/v04/human_body_base_v04.glb',{cache:'no-store'});
+   if(!response.ok)throw Error('ملف المعاينة قيد النشر');
+   const blob=await response.blob();
+   const file=new File([blob],'human_body_base_v04.glb',{type:'model/gltf-binary'});
+   await openModel(file);
+   message('الجسم الجديد v0.4 — قاعدة واقعية أولية، وليس الشكل النهائي؛ الذراعان ليستا T بعد.');
+ }catch(e){message('معاينة v0.4 لم تُنشر بعد. انتظر قليلًا وحدّث الصفحة.');}
+}
+el('latest').onclick=showLatest;
+function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,camera)}loop();
+message('المحرك جاهز — أفحص وجود الجسم الجديد v0.4...');
+showLatest();
 </script></body></html>
