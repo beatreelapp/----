@@ -129,19 +129,50 @@ def gemini_check(conclusion, summary, steps, shots, report):
               "data":base64.b64encode(b).decode("ascii")}}]
     else:
         return "لا توجد صور كافية لعمل فحص بصري بعد.","no_images"
-    req=urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-        data=json.dumps({"contents":[{"role":"user","parts":parts}],
-           "generationConfig":{"temperature":0.1,"maxOutputTokens":1400}}).encode(),
-        method="POST",headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
+    # The key's permitted model list can differ by account and API version.
+    # Discover a generateContent-capable model instead of guessing a name
+    # (the first check encountered HTTP 404 for a hard-coded model).
     try:
-        with urllib.request.urlopen(req,timeout=85) as r:
-            obj=json.load(r)
-        return ("\\n".join(x.get("text","") for x in obj["candidates"][0]["content"]["parts"])).strip(),"ok"
+        listing=urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+            headers={"x-goog-api-key":GEMINI,"User-Agent":"Robin-Studio-Inspector"})
+        with urllib.request.urlopen(listing,timeout=30) as response:
+            available=json.load(response).get("models",[])
+        eligible=[m.get("name","") for m in available
+            if "generateContent" in m.get("supportedGenerationMethods",[])]
+        def model_score(name):
+            n=name.lower()
+            return (100 if "gemini-2.5-flash" in n else
+                    90 if "gemini-2.0-flash" in n else
+                    70 if "gemini-1.5-flash" in n else
+                    50 if "flash" in n else 0)
+        eligible.sort(key=model_score,reverse=True)
+        if not eligible:
+            return "مفتاح Gemini لا يعرض نموذجاً متاحاً لتحليل النصوص والصور.","no_models"
     except urllib.error.HTTPError as e:
-        return f"فشل اتصال Gemini (HTTP {e.code}). يمكن فحص حالة الحصة أو النموذج.","http_error"
+        return f"تعذر قراءة نماذج Gemini (HTTP {e.code}).","models_http_error"
     except Exception:
-        return "تعذر إتمام الفحص مع Gemini حالياً.","connection_error"
+        return "تعذر التحقق من قائمة نماذج Gemini.","models_unavailable"
+
+    data=json.dumps({"contents":[{"role":"user","parts":parts}],
+        "generationConfig":{"temperature":0.1,"maxOutputTokens":1400}}).encode()
+    for model in eligible[:3]:
+        req=urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/"
+            +model+":generateContent",
+            data=data, method="POST",
+            headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
+        try:
+            with urllib.request.urlopen(req,timeout=85) as r:
+                obj=json.load(r)
+            content=obj["candidates"][0]["content"]["parts"]
+            return ("\\n".join(x.get("text","") for x in content)).strip(),"ok"
+        except urllib.error.HTTPError as e:
+            if e.code in (404,400):continue
+            return f"تعذر إجراء فحص Gemini (HTTP {e.code}).","http_error"
+        except Exception:
+            return "تعذر إتمام الفحص مع Gemini حالياً.","connection_error"
+    return "فشلت النماذج المتاحة في قبول طلب الفحص.","no_compatible_model"
 
 def publish_status(status):
     payload=json.dumps(status,ensure_ascii=False,indent=2)+"\\n"
