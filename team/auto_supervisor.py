@@ -128,9 +128,9 @@ def gemini_check(conclusion, summary, steps, shots, report):
             +json.dumps(steps,ensure_ascii=False)+"\\nالسجل:\\n"+summary[:6700])
         parts=[{"text":prompt}]
     elif conclusion=="success" and shots:
-        prompt=("أنت المفتش البصري في استوديو روبن. هذه صور Blender الحقيقية من الأمام والجانب والخلف. "
+        prompt=("أنت المفتش البصري الصارم في استوديو روبن. اقرأ مهمة ROBIN v0.5: المطلوب جسم امرأة بالغة بطول 172 سم ومحيط صدر 108 سم وخصر 76 سم وورك 116 سم؛ ذراعان T وساقان A متباعدتان دون تشوه، وشبكة متصلة قابلة للتحريك. هذه صور Blender الحقيقية للنسخة v0.4 وليست النسخة المطلوبة. "
           "افحص الشكل والخصر والورك وتناسق الجسم ووضعية T-pose وما يمكن رؤيته. "
-          "اشرح ما لا يمكن فحصه من الصور. لا تخترع قياسات. "
+          "افصل قياسات التصميم المطلوبة عن القياسات الفعلية غير المتوفرة. افحص هل v0.4 تصلح أساساً للتعديل؛ ضع خطة تعديل مرحلية دقيقة ولا تدع أنها نفذت. اذكر أن الصورة المرجعية الجديدة غير مرفوعة بعد. "
           "الملابس يجب أن تبقى منفصلة، ولا تغيّر روبن الأصلية. اكتب تقريراً بالعربية لا يزيد عن 250 كلمة. "
           "بيانات هندسية: "+json.dumps(report or {},ensure_ascii=False)[:4500])
         parts=[{"text":prompt}]
@@ -152,7 +152,7 @@ def gemini_check(conclusion, summary, steps, shots, report):
             if "generateContent" in m.get("supportedGenerationMethods",[])]
         def model_score(name):
             n=name.lower()
-            return (100 if "gemini-2.5-flash" in n else
+            return (130 if "gemini-3.8-flash" in n else 120 if "gemini-3" in n and "flash" in n else 100 if "gemini-2.5-flash" in n else
                     90 if "gemini-2.0-flash" in n else
                     70 if "gemini-1.5-flash" in n else
                     50 if "flash" in n else 0)
@@ -167,7 +167,7 @@ def gemini_check(conclusion, summary, steps, shots, report):
     data=json.dumps({"contents":[{"role":"user","parts":parts}],
         "generationConfig":{"temperature":0.1,"maxOutputTokens":1400}}).encode()
     rejected=[]
-    for model in eligible[:3]:
+    for model in eligible[:8]:
         req=urllib.request.Request(
             "https://generativelanguage.googleapis.com/v1beta/"
             +model+":generateContent",
