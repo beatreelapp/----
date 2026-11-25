@@ -1,4 +1,4 @@
-"""Robin autonomous director. Free-first, bounded, idempotent, no paid cloud calls."""
+"""Robin autonomous director. Free-first, bounded, idempotent, no paid cloud calls.\nInitial activation: 2026-11-25.\n"""
 import datetime as dt, json, os, pathlib, urllib.request, urllib.error
 REPO=os.environ["GITHUB_REPOSITORY"]
 TOKEN=os.environ["GH_TOKEN"]
