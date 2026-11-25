@@ -19,43 +19,83 @@ scene=bpy.context.scene
 scene.unit_settings.system="METRIC"
 scene.unit_settings.scale_length=1.0
 
-# Asset bundles use Blender datablocks as assets, not necessarily collections.
-with bpy.data.libraries.load(LIB,link=False) as (src,dst):
-    names=list(src.objects)
-    coll_names=list(src.collections)
-    def tokens(name):
-        import re
-        return set(re.findall(r"[a-z]+",name.lower().replace("_"," ").replace("-"," ")))
-    def score(name):
-        t=tokens(name)
-        if not {"female","body"}.issubset(t): return -1
-        return (20 if "realistic" in t else 0)+(8 if "real" in t else 0)-(30 if "stylized" in t else 0)
-    female=sorted((n for n in names if score(n)>0),key=score,reverse=True)
-    collection_matches=sorted((n for n in coll_names if score(n)>0),key=score,reverse=True)
-    if female:
-        dst.objects=[female[0]]
-        dst.collections=[]
-    elif collection_matches:
-        dst.collections=[collection_matches[0]]
-        dst.objects=[]
-    else:
-        raise RuntimeError(
-            "Realistic female asset not found in datablocks. "
-            +"Object examples: "+repr(names[:80])
-            +" Collection examples: "+repr(coll_names[:80]))
+# Blender Asset Browser libraries often expose a root EMPTY that instances
+# a collection containing the real meshes. Loading only that EMPTY yielded
+# 'Female body asset loaded but contains no visible mesh' in the first runs.
+with bpy.data.libraries.load(LIB, link=False) as (src, dst):
+    source_objects=list(src.objects)
+    source_collections=list(src.collections)
+    # Load all asset datablocks to resolve nested collection instances safely.
+    dst.objects=source_objects
+    dst.collections=source_collections
 
+def good_name(name):
+    # Blender collections/objects may be named 'Realistic Body Female'
+    # or 'realistic_body_female', etc.
+    import re
+    words=set(re.findall(r"[a-z]+", name.lower().replace("_"," ").replace("-"," ")))
+    return "female" in words and "body" in words
+
+def rank(obj):
+    name=obj.name.lower()
+    return (
+       (20 if "realistic" in name else 0)
+       +(5 if "body" in name else 0)
+       +(10 if obj.type=="MESH" else 0)
+       +(10 if obj.type=="EMPTY" and obj.instance_collection else 0)
+    )
+
+root_candidates=sorted(
+    (o for o in bpy.data.objects if good_name(o.name)),key=rank,reverse=True)
+collection_candidates=sorted(
+    (c for c in bpy.data.collections if good_name(c.name)),
+    key=lambda c:(20 if "realistic" in c.name.lower() else 0),reverse=True)
+if not root_candidates and not collection_candidates:
+    raise RuntimeError("No female body asset names. Objects="+
+        repr([(o.name,o.type) for o in bpy.data.objects][:80])+
+        " Collections="+repr([c.name for c in bpy.data.collections][:80]))
+
+target_root=root_candidates[0] if root_candidates else None
+target_collection=(
+    target_root.instance_collection if target_root and target_root.instance_collection
+    else (collection_candidates[0] if collection_candidates else None)
+)
+
+# If the root is a collection instance: make a REAL copy of its meshes instead
+# of treating its empty controller as a visible mesh.
 objects=[]
-for obj in dst.objects:
-    if obj and obj.name not in scene.collection.objects:
-        scene.collection.objects.link(obj)
+if target_collection:
+    for original in target_collection.all_objects:
+        if original.type not in {"MESH","ARMATURE"}:continue
+        obj=original.copy()
+        if original.data:obj.data=original.data.copy()
+        bpy.context.scene.collection.objects.link(obj)
         objects.append(obj)
-for coll in dst.collections:
-    if coll:
-        scene.collection.children.link(coll)
-        objects.extend(list(coll.all_objects))
 
-meshes=[o for o in objects if o.type=="MESH"]
-if not meshes:raise RuntimeError("Female body asset loaded but contains no visible mesh")
+if not any(o.type=="MESH" for o in objects):
+    # When the published asset is a mesh or ordinary object hierarchy.
+    chosen=target_root
+    source_meshes=[]
+    if chosen:
+        if chosen.type=="MESH":source_meshes.append(chosen)
+        source_meshes.extend(o for o in chosen.children_recursive if o.type=="MESH")
+    if not source_meshes:
+        source_meshes=[o for o in bpy.data.objects
+            if o.type=="MESH" and good_name(o.name)]
+    for original in source_meshes:
+        obj=original.copy()
+        if original.data:obj.data=original.data.copy()
+        bpy.context.scene.collection.objects.link(obj)
+        objects.append(obj)
+
+meshes=[o for o in objects if o.type=="MESH" and len(o.data.vertices)>0]
+if not meshes:
+    raise RuntimeError(
+        "Female asset found, but no source meshes resolved. root="+
+        repr((target_root.name,target_root.type) if target_root else None)+
+        " collection="+repr(target_collection.name if target_collection else None)+
+        " catalog="+repr([(o.name,o.type,o.instance_collection.name if o.instance_collection else None)
+            for o in bpy.data.objects][:80]))
 bpy.context.view_layer.update()
 
 def bbox_world(obs):
