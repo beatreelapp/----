@@ -1,0 +1,35 @@
+name: New Character - Official Body Base v0.2
+on:
+  push:
+    paths:
+      - 'modal/build_official_body_v02.py'
+      - 'modal/run_official_body_v02.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: robin-official-body-base-v02
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Modal client
+        run: python -m pip install "modal>=1.0,<2.0"
+      - name: Generate from official Blender human base
+        run: python -m modal run modal/run_official_body_v02.py
+      - name: Save model and 3-view inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-human-body-base-v02
+          path: official_body_v02_output/
+          if-no-files-found: error
+          retention-days: 7
