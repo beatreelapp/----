@@ -149,3 +149,5 @@ with open(os.path.join(OUT,"audit.json"),"w",encoding="utf-8") as f:json.dump(au
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT,"adult_character_blockout_v01.blend"))
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,"adult_character_blockout_v01.glb"),export_format="GLB")
 print("ROBIN_BUILD_OK",len(objects),"objects")
+
+# Build rerun after Blender numpy dependency fix.
