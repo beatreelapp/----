@@ -35,7 +35,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p supervisor_input
-          run_id="${{ github.event.workflow_run.id }}"\n          if [ -z "$run_id" ]; then run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow makehuman-v04.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"; fi
+          run_id="${{ github.event.workflow_run.id }}"
+          if [ -z "$run_id" ]; then run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow makehuman-v04.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')"; fi
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name human-connected-body-v04 --dir supervisor_input || true
           ls -lh supervisor_input/ || true
       - name: Check latest build, get error or pictures, ask Gemini, publish status
