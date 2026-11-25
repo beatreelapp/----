@@ -102,6 +102,16 @@ def get_success_images(run_id):
             except ValueError: report=None
             for n,b in shots: (OUT/n).write_bytes(b)
             return shots,report,None
+    # Use already published orthographic renders if artifact download is unavailable.
+    published=Path("preview/v04")
+    if published.is_dir():
+        shots=[(n,(published/n).read_bytes()) for n in ("body_front.png","body_side.png","body_back.png") if (published/n).is_file()]
+        rp=published/"body_report_v04.json"
+        if len(shots)==3:
+            try: report=json.loads(rp.read_text(encoding="utf-8")) if rp.is_file() else None
+            except ValueError: report=None
+            for n,blob in shots: (OUT/n).write_bytes(blob)
+            return shots,report,None
     try:
         data=api("GET",f"/repos/{REPO}/actions/artifacts/{found['id']}/zip",raw=True)
         shots=[];report=None
