@@ -1,18 +1,17 @@
 """One-shot CPU build from official CC0 Blender human-base-meshes v1.4.1."""
-import io,os,subprocess,urllib.request,zipfile
+import io,os,subprocess,zipfile
 import modal
 app=modal.App("robin-character-official-base-v02")
 image=(modal.Image.debian_slim(python_version="3.11")
        .apt_install("blender","python3-numpy","ca-certificates")
-       .add_local_file("modal/build_official_body_v02.py","/root/build_official_body_v02.py"))
-URL="https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip"
+       .add_local_file("modal/build_official_body_v02.py","/root/build_official_body_v02.py")
+       .add_local_file("assets/human-base-meshes-bundle-v1.4.1.zip","/root/human-base-meshes-bundle-v1.4.1.zip"))
 OUTPUTS=["body_report_v02.json","body_front.png","body_side.png","body_back.png",
          "character_base_v02.blend","character_base_v02.glb"]
 @app.function(image=image,cpu=1,memory=4096,timeout=600)
 def build():
     root="/tmp/human_bundle";os.makedirs(root,exist_ok=True)
-    source=root+"/bundle.zip"
-    urllib.request.urlretrieve(URL,source)
+    source="/root/human-base-meshes-bundle-v1.4.1.zip"
     with zipfile.ZipFile(source) as z:
         found=[n for n in z.namelist() if n.endswith("human_base_meshes_bundle.blend")]
         if len(found)!=1:raise RuntimeError("Expected one .blend in official bundle")
