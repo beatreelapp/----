@@ -308,6 +308,7 @@ def main():
       +"## تقرير المفتش\\n\\n"+redact(analysis)[:3600]+"\\n\\n"
       +"_هذا تقرير آلي. لا يعيد تشغيل Modal ولا يطبّق إصلاحات على المجسم تلقائياً._")
     public_status={"status":conclusion,"checked_at":now,"run_id":rid,
+      "inspector_role":"Blender deterministic geometry gate; Gemini Arabic QA summary writer",
       "run_url":url,"gemini_status":state,"message_ar":headline,
       "inspection_excerpt":redact(analysis)[:500],
       "deterministic_geometry_gate":geometry_gate if conclusion=="success" else None}
