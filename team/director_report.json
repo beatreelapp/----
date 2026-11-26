@@ -1,13 +1,13 @@
 {
-  "checked_at": "2026-11-26T13:54:47.135193+00:00",
+  "checked_at": "2026-11-26T20:52:20.216336+00:00",
   "date": "2026-11-26",
   "mode": "autonomous",
-  "gemini_status": "connection_error",
+  "gemini_status": "empty_response",
   "source_build": "v0.4",
   "target_build": "v0.5",
   "target_built": false,
   "actions": [
-    "dispatch_gemini_inspector_once",
+    "inspector_retry_budget_exhausted_or_recent",
     "v05_geometry_build_waiting_for_free_worker_and_verified_QA"
   ],
   "safety": "No automatic paid Modal builds or original-mesh overwrite"
