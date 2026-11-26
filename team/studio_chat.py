@@ -60,7 +60,7 @@ def answer():
         if len(batch)<100:
             break
     modeling = request["worker"] == "blender"
-    instruction = ("Answer the user's latest message in Arabic. Available Blender actions: front, side, three_quarter (orthographic studio preview), copy (save a new blend), inspect (mesh counts). Choose only the requested actions. For a requested existing relative shape key adjustment, provide shape_key (exact name), value (0..1) and include copy. inspect lists available controls. Ask for clarification if no named control is specified. Freehand sculpting is unavailable. Never claim an action ran. Return JSON with text (string) and actions (array)." if modeling else "Reply in Arabic as Robin's visual reviewer. Inspect supplied images and documents. State which image you reviewed. Return JSON with text (string) and actions (empty array).")
+    instruction = ("Answer the user's latest message in Arabic. Available Blender actions: front, side, three_quarter (orthographic studio preview), copy (save a new blend), inspect (mesh counts). Choose only the requested actions. For a requested existing relative shape key adjustment, provide shape_key (exact name), value (0..1) and include copy. inspect lists available controls. Ask for clarification if no named control is specified. Freehand sculpting is unavailable. Never claim an action ran or that an image is attached. For a preview request without a specified angle, choose three_quarter. Return JSON with text (string) and actions (array)." if modeling else "Reply in Arabic as Robin's visual reviewer. Inspect supplied images and documents. State which image you reviewed. Return JSON with text (string) and actions (empty array).")
     parts = [{"text":"Conversation, oldest first:\n" + "\n".join(history[-12:])}]
     for file in request["files"]:
         mime = mimetypes.guess_type(file["name"])[0]
@@ -100,7 +100,7 @@ def answer():
     if not modeling or not actions:
         return text, []
     if not source:
-        return text + "\nأرفقي ملف .blend لتنفيذ الطلب.", []
+        return "لم تُنشأ صورة لأن محادثة Blender لا تحتوي على ملف .blend. أرفقي نسخة روبن بزر ＋ ثم اطلبي المعاينة.", []
     with tempfile.TemporaryDirectory() as folder:
         root = pathlib.Path(folder)
         root.chmod(0o755)
@@ -114,7 +114,9 @@ def answer():
         subprocess.run(["docker","build","-t","robin-chat-render","-"],input=dockerfile.read_bytes(),check=True)
         subprocess.run(["docker","run","--rm","--network=none","--user","65534:65534","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=4g","--pids-limit=256","-e","HOME=/tmp","-v",f"{root}/input.blend:/input.blend:ro","-v",f"{script}:/worker.py:ro","-v",f"{out}:/out","robin-chat-render","xvfb-run","-a","blender","-b","-Y","/input.blend","--python-exit-code","1","--python","/worker.py","--",*actions,json.dumps({"key":key,"value":result.get("value")})],check=True,timeout=300)
         files = [send_file(p) for p in sorted(out.iterdir()) if p.name in {"front.png","side.png","three_quarter.png","Robin-copy.blend","metrics.json"}]
-        return text+"\nأكمل Blender العملية المطلوبة.", files
+        if not files:
+            return "شغّل Blender الطلب، لكن لم ينتج ملفًا أو صورة.", []
+        return "هذه الملفات التي أنشأها Blender لهذا الطلب.", files
 try:
     text, files = answer()
 except Exception as error:
