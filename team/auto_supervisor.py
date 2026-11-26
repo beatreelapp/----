@@ -289,6 +289,7 @@ def main():
         return
     rid=run["id"]
     conclusion=run.get("conclusion") or "unknown"
+    geometry_gate=None
     url=run.get("html_url",f"https://github.com/{REPO}/actions/runs/{rid}")
     if conclusion=="failure":
         trace,steps=error_summary(rid)
