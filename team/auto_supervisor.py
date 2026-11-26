@@ -234,7 +234,10 @@ def gemini_check(conclusion, summary, steps, shots, report):
                         continue
                     raise
             content=obj["candidates"][0]["content"]["parts"]
-            return ("\\n".join(x.get("text","") for x in content)).strip(),"ok"
+            text_out=("\\n".join(x.get("text","") for x in content)).strip()
+            if not text_out:
+                return "لم يُرجع Gemini ملخصاً نصياً؛ اعتمد التقرير على بوابة القياس الآلية فقط.","empty_response"
+            return text_out,"ok"
         except urllib.error.HTTPError as e:
             if e.code in (429,500,502,503,504):
                 rejected.append(model+" HTTP "+str(e.code)+" after retries")
@@ -301,12 +304,23 @@ def main():
     else:
         analysis,state="لا يوجد فحص تلقائي لهذا النوع من النتائج.","not_applicable"
         headline="ℹ️ انتهى التشغيل: "+conclusion
+    if conclusion=="success" and not analysis.strip():
+        missing=geometry_gate["missing_measurements"]
+        missing_ar={"height":"الطول","bust":"الصدر","waist":"الخصر","hips":"الورك"}
+        missing_text="، ".join(missing_ar.get(name,name) for name in missing) or "لا توجد"
+        analysis=("بوابة القياس الآلية: "+geometry_gate["status"]+". "
+          +"المقاسات المعتمدة (سم): طول 172، صدر 94، خصر 72، ورك 100. "
+          +"القيم غير المقاسة: "+missing_text+". "
+          +"يحتوي التقرير الحالي على أهداف قديمة؛ لا يُعتمد نجاح المطابقة. "
+          +"الخطوة التالية: تشغيل الفحص على مصدر Robin_Slim الصحيح مع نقاط قياس تشريحية مؤكدة.")
+        state="deterministic_summary_fallback"
     report=("# تقرير مفتش روبن الآلي\\n\\n"
       +f"**الحالة:** {headline}  \\n"
       +f"**تشغيل Blender:** {url}  \\n"
-      +f"**Gemini:** {state}\\n\\n"
-      +"## تقرير المفتش\\n\\n"+redact(analysis)[:3600]+"\\n\\n"
-      +"_هذا تقرير آلي. لا يعيد تشغيل Modal ولا يطبّق إصلاحات على المجسم تلقائياً._")
+      +f"**بوابة القياس الآلية:** {geometry_gate['status'] if conclusion=='success' else 'لم تنطبق'}\\n\\n"
+      +"## ملخص التقرير\\n\\n"+redact(analysis)[:3600]+"\\n\\n"
+      +"## بيانات القياس\\n\\n"+json.dumps(geometry_gate,ensure_ascii=False,indent=2)[:3500]+"\\n\\n"
+      +"_Gemini يكتب الملخص فقط؛ القياسات والحكم الهندسي صادران عن فحوص Blender الآلية._")
     public_status={"status":conclusion,"checked_at":now,"run_id":rid,
       "inspector_role":"Blender deterministic geometry gate; Gemini Arabic QA summary writer",
       "run_url":url,"gemini_status":state,"message_ar":headline,
