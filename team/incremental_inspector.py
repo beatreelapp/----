@@ -52,6 +52,7 @@ def main():
         "asset_sha256":digest,
         "asset_version":qa.get("version","unknown"),
         "build_status":qa.get("build_status","unknown"),
+        "inspector":"blender_report_geometry_gate_v1",
         "inspection_scope":"DETERMINISTIC_REPORT_GATE",
         "approved_targets_cm":TARGETS_CM,
         "tolerances_cm":TOLERANCES_CM,
@@ -90,7 +91,7 @@ def main():
         "Rigging and motion checks are not approved unless their tests are explicitly recorded."
     ]
     REPORT.write_text("\n".join(lines)+"\n",encoding="utf-8")
-    print("ROBIN_DETERMINISTIC_GEOMETRY_GATE",gate)
+    print("ROBIN_DETERMINISTIC_GEOMETRY_GATE_V1",gate)
 
 if __name__=="__main__":
     main()
