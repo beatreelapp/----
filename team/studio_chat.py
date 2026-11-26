@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import urllib.request
+import urllib.error
 
 event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
 repo = os.environ["GITHUB_REPOSITORY"]
@@ -16,8 +17,18 @@ request = json.loads(event["comment"]["body"])
 def call(url, headers, body=None):
     payload = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=payload, headers={**headers, "Content-Type":"application/json"})
-    with urllib.request.urlopen(req, timeout=100) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(req, timeout=100) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        if "generativelanguage.googleapis.com" in url:
+            try:
+                detail = json.loads(exc.read()).get("error", {}).get("status", "UNKNOWN")
+            except Exception:
+                detail = "UNKNOWN"
+            stage = url.split("?")[0].rsplit("/", 1)[-1]
+            raise RuntimeError(f"Gemini API {exc.code}: {stage} ({detail})") from None
+        raise
 def gh(path, body=None):
     return call(base + path, {"Authorization":"Bearer " + os.environ["GH_TOKEN"]}, body)
 def read_blob(file):
@@ -97,5 +108,5 @@ def answer():
 try:
     text, files = answer()
 except Exception as error:
-    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + str(getattr(error,"code","")) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
+    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + (str(error) if isinstance(error, RuntimeError) and str(error).startswith("Gemini API ") else str(getattr(error,"code",""))) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
 gh(comments, {"body":json.dumps({"kind":"robin-result","text":text[:14000],"files":files},ensure_ascii=False)})
