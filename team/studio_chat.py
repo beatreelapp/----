@@ -60,7 +60,14 @@ def answer():
                 parts.append({"text":base64.b64decode(data).decode(errors="replace")[:100000]})
             else:
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
-    response = call("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}, {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"parts":parts}],"generationConfig":{"responseMimeType":"application/json"}})
+    google = "https://generativelanguage.googleapis.com/v1beta/"
+    headers = {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}
+    models = call(google + "models?pageSize=100", headers).get("models", [])
+    available = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image", "audio", "tts", "live", "robotics"))]
+    if not available:
+        raise RuntimeError("No compatible Gemini Flash model available")
+    model = next((m for m in ("models/gemini-2.5-flash", "models/gemini-3-flash-preview", "models/gemini-2.5-flash-lite") if m in available), available[0])
+    response = call(google + model + ":generateContent", {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}, {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"parts":parts}],"generationConfig":{"responseMimeType":"application/json"}})
     result = json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"]))
     text = str(result["text"])
     actions = [a for a in ("inspect","front","side","three_quarter","copy") if a in result.get("actions",[])]
@@ -90,5 +97,5 @@ def answer():
 try:
     text, files = answer()
 except Exception as error:
-    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + str(getattr(error,"code","")) + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
+    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + str(getattr(error,"code","")) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
 gh(comments, {"body":json.dumps({"kind":"robin-result","text":text[:14000],"files":files},ensure_ascii=False)})
