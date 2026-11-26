@@ -71,14 +71,31 @@ def answer():
                 parts.append({"text":base64.b64decode(data).decode(errors="replace")[:100000]})
             else:
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
-    google = "https://generativelanguage.googleapis.com/v1beta/"
     headers = {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}
-    models = call(google + "models?pageSize=100", headers).get("models", [])
-    available = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image", "audio", "tts", "live", "robotics"))]
-    if not available:
-        raise RuntimeError("No compatible Gemini Flash model available")
-    model = next((m for m in ("models/gemini-2.5-flash", "models/gemini-3-flash-preview", "models/gemini-2.5-flash-lite") if m in available), available[0])
-    response = call(google + model + ":generateContent", {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}, {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"parts":parts}],"generationConfig":{"responseMimeType":"application/json"}})
+    payload = {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
+    errors = []
+    response = None
+    for version in ("v1beta", "v1"):
+        google = "https://generativelanguage.googleapis.com/" + version + "/"
+        available = []
+        try:
+            models = call(google + "models?pageSize=100", headers).get("models", [])
+            available = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image","audio","tts","live","robotics"))]
+        except RuntimeError as exc:
+            errors.append(str(exc))
+        candidates = list(dict.fromkeys(available + ["models/gemini-3-flash-preview","models/gemini-2.5-flash","models/gemini-2.5-flash-lite"]))
+        for model in candidates[:6]:
+            try:
+                response = call(google + model + ":generateContent", headers, payload)
+                break
+            except RuntimeError as exc:
+                errors.append(str(exc))
+                if not str(exc).startswith(("Gemini API 404:", "Gemini API 400:")):
+                    raise
+        if response is not None:
+            break
+    if response is None:
+        raise RuntimeError("Gemini API unavailable: " + "; ".join(errors[-4:]))
     result = json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"]))
     text = str(result["text"])
     actions = [a for a in ("inspect","front","side","three_quarter","copy") if a in result.get("actions",[])]
