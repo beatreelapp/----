@@ -1,0 +1,15 @@
+{
+  "checked_at_utc": "2026-11-25T23:59:02.764311+00:00",
+  "asset_sha256": "a9a3a2f9f44c284230084b952e750c6310d00b1c8de14033f1a05850ed537e14",
+  "asset_version": "v0.5-working-base",
+  "build_status": "WORKING_COPY_ONLY",
+  "gemini_status": "connection_error",
+  "inspection_scope": "CURRENT_PARTIAL_WORK_ONLY",
+  "reference_image_available": false,
+  "measured_height_cm": 172.0,
+  "measured_bust_cm": null,
+  "measured_waist_cm": null,
+  "measured_hips_cm": null,
+  "geometry_pass": false,
+  "gemini_approved": false
+}
