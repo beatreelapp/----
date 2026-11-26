@@ -4,6 +4,8 @@ on:
     paths:
       - 'team/build_v06_candidate.py'
       - 'team/inspect_motion.py'
+      - 'team/review_character.py'
+      - 'team/character_team.json'
       - 'team/robin_engineering.md'
       - '.github/workflows/robin-engineering.yml'
   workflow_dispatch:
@@ -20,6 +22,8 @@ jobs:
       - name: Inspect animation readiness
         if: always() && hashFiles('preview/v06/robin_v06.blend') != ''
         run: blender -b preview/v06/robin_v06.blend --python-exit-code 1 --python team/inspect_motion.py
+      - name: Produce specialist handoff
+        run: blender -b preview/v06/robin_v06.blend --python-exit-code 1 --python team/review_character.py
       - name: Review geometry with Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
