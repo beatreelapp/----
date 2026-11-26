@@ -1,19 +1,19 @@
 {
   "status": "success",
-  "checked_at": "2026-11-26T12:57:59.793891+00:00",
+  "checked_at": "2026-11-26T13:54:58.684255+00:00",
   "run_id": 45736713490,
   "inspector_role": "Blender deterministic geometry gate; Gemini Arabic QA summary writer",
   "run_url": "https://github.com/beatreelapp/----/actions/runs/45736713490",
-  "gemini_status": "connection_error",
+  "gemini_status": "empty_response",
   "message_ar": "✅ اكتمل تشغيل البناء — تقرير قياسات مؤتمت",
-  "inspection_excerpt": "تعذر إتمام الفحص مع Gemini حالياً.",
+  "inspection_excerpt": "لم يُرجع Gemini ملخصاً نصياً؛ اعتمد التقرير على بوابة القياس الآلية فقط.",
   "deterministic_geometry_gate": {
     "status": "UNVERIFIED_MISSING_MEASUREMENTS",
     "approved_targets_cm": {
-      "height": 172,
-      "bust": 94,
-      "waist": 72,
-      "hips": 100
+      "height": 172.0,
+      "bust": 94.0,
+      "waist": 72.0,
+      "hips": 100.0
     },
     "tolerances_cm": {
       "height": 0.5,
@@ -22,7 +22,7 @@
       "hips": 1.5
     },
     "measured_cm": {
-      "height": 172,
+      "height": 172.0,
       "bust": null,
       "waist": null,
       "hips": null
@@ -36,18 +36,18 @@
     "stale_targets_in_report": {
       "bust": {
         "reported_cm": 108,
-        "approved_cm": 94
+        "approved_cm": 94.0
       },
       "waist": {
         "reported_cm": 76,
-        "approved_cm": 72
+        "approved_cm": 72.0
       },
       "hips": {
         "reported_cm": 116,
-        "approved_cm": 100
+        "approved_cm": 100.0
       }
     },
     "reference_likeness": "PENDING_REFERENCE_IMAGE"
   },
   "issue_url": "https://github.com/beatreelapp/----/issues/1"
-}
+}\n
