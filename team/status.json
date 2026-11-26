@@ -1,10 +1,52 @@
 {
   "status": "success",
-  "checked_at": "2026-11-26T09:32:32.258151+00:00",
+  "checked_at": "2026-11-26T10:30:35.629608+00:00",
   "run_id": 45736713490,
   "run_url": "https://github.com/beatreelapp/----/actions/runs/45736713490",
   "gemini_status": "ok",
-  "message_ar": "✅ اكتمل تشغيل البناء — مراجعة الصور",
-  "inspection_excerpt": "**تقرير التفتيش البصري: ROBIN v0.5 (نسخة العمل)**\n\nبصفتي المفتش البصري الصارم في \"استوديو روبن\"، قمت بفحص النسخة v0.5 المستندة إلى MakeHuman. هذا التقرير يحلل الحالة الراهنة مقابل الأهداف التصميمية الصارمة.\n\n**أولاً: تحليل القياسات (المستهدف مقابل الفعلي)**\n*   **القياسات المطلوبة (Design Targets):** طول 172 سم، صدر 108 سم، خصر 76 سم، ورك 116 سم (قوام ممتلئ متناسق).\n*   **القياسات الفعلية:** غير متوفرة في البيانات الهندسية (null)، ولكن الفحص البصري يؤكد أن النموذج الحالي \"نحيف\" ولا يقترب من الكت",
+  "message_ar": "✅ اكتمل تشغيل البناء — تقرير قياسات مؤتمت",
+  "inspection_excerpt": "",
+  "deterministic_geometry_gate": {
+    "status": "UNVERIFIED_MISSING_MEASUREMENTS",
+    "approved_targets_cm": {
+      "height": 172.0,
+      "bust": 94.0,
+      "waist": 72.0,
+      "hips": 100.0
+    },
+    "tolerances_cm": {
+      "height": 0.5,
+      "bust": 1.5,
+      "waist": 1.5,
+      "hips": 1.5
+    },
+    "measured_cm": {
+      "height": 172.0,
+      "bust": null,
+      "waist": null,
+      "hips": null
+    },
+    "missing_measurements": [
+      "bust",
+      "waist",
+      "hips"
+    ],
+    "out_of_tolerance": {},
+    "stale_targets_in_report": {
+      "bust": {
+        "reported_cm": 108,
+        "approved_cm": 94.0
+      },
+      "waist": {
+        "reported_cm": 76,
+        "approved_cm": 72.0
+      },
+      "hips": {
+        "reported_cm": 116,
+        "approved_cm": 100.0
+      }
+    },
+    "reference_likeness": "PENDING_REFERENCE_IMAGE"
+  },
   "issue_url": "https://github.com/beatreelapp/----/issues/1"
 }\n
