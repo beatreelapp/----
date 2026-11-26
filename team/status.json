@@ -1,10 +1,10 @@
 {
   "status": "success",
-  "checked_at": "2026-11-25T23:12:57.217672+00:00",
+  "checked_at": "2026-11-26T00:48:00.950338+00:00",
   "run_id": 45716044567,
   "run_url": "https://github.com/beatreelapp/----/actions/runs/45716044567",
-  "gemini_status": "connection_error",
+  "gemini_status": "ok",
   "message_ar": "✅ اكتمل تشغيل البناء — مراجعة الصور",
-  "inspection_excerpt": "تعذر إتمام الفحص مع Gemini حالياً.",
+  "inspection_excerpt": "**تقرير التفتيش البصري: ROBIN v0.5 (نسخة عمل)**\n\nبصفتي المفتش البصري، قمت بفحص النسخة v0.5. أؤكد أن الصورة المرجعية الجديدة لم تُرفع",
   "issue_url": "https://github.com/beatreelapp/----/issues/1"
 }\n
