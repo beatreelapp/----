@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 import urllib.error
 
@@ -18,17 +19,15 @@ def call(url, headers, body=None):
     payload = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url, data=payload, headers={**headers, "Content-Type":"application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=100) as response:
+        with urllib.request.urlopen(req, timeout=35) as response:
             return json.load(response)
-    except urllib.error.HTTPError as exc:
-        if "generativelanguage.googleapis.com" in url:
-            try:
-                detail = json.loads(exc.read()).get("error", {}).get("status", "UNKNOWN")
-            except Exception:
-                detail = "UNKNOWN"
-            stage = url.split("?")[0].rsplit("/", 1)[-1]
-            raise RuntimeError(f"Gemini API {exc.code}: {stage} ({detail})") from None
-        raise
+    except (TimeoutError, urllib.error.URLError) as exc:
+        if isinstance(exc, urllib.error.HTTPError):
+            if "generativelanguage.googleapis.com" not in url:
+                raise
+            raise RuntimeError(f"Gemini API {exc.code}: {url.rsplit('/', 1)[-1]}") from None
+        service = "Gemini" if "generativelanguage.googleapis.com" in url else "GitHub"
+        raise RuntimeError(f"{service} API transport error: {type(exc).__name__}") from None
 def gh(path, body=None):
     return call(base + path, {"Authorization":"Bearer " + os.environ["GH_TOKEN"]}, body)
 def read_blob(file):
@@ -75,27 +74,21 @@ def answer():
     payload = {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
     errors = []
     response = None
-    for version in ("v1beta", "v1"):
-        google = "https://generativelanguage.googleapis.com/" + version + "/"
-        available = []
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
+    for model in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"):
         try:
-            models = call(google + "models?pageSize=100", headers).get("models", [])
-            available = [m["name"] for m in models if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in m["name"] and not any(x in m["name"] for x in ("image","audio","tts","live","robotics"))]
+            candidate = call(endpoint + model + ":generateContent", headers, payload)
+            if candidate.get("candidates") and candidate["candidates"][0].get("content", {}).get("parts"):
+                response = candidate
+                break
+            errors.append(model + ": empty response")
         except RuntimeError as exc:
             errors.append(str(exc))
-        candidates = list(dict.fromkeys(available + ["models/gemini-3-flash-preview","models/gemini-2.5-flash","models/gemini-2.5-flash-lite"]))
-        for model in candidates[:6]:
-            try:
-                response = call(google + model + ":generateContent", headers, payload)
-                break
-            except RuntimeError as exc:
-                errors.append(str(exc))
-                if not str(exc).startswith(("Gemini API 404:", "Gemini API 400:")):
-                    raise
-        if response is not None:
-            break
+            if str(exc).startswith(("Gemini API 401:", "Gemini API 403:")):
+                raise
+        time.sleep(2)
     if response is None:
-        raise RuntimeError("Gemini API unavailable: " + "; ".join(errors[-4:]))
+        raise RuntimeError("Gemini API unavailable: " + "; ".join(errors))
     result = json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"]))
     text = str(result["text"])
     actions = [a for a in ("inspect","front","side","three_quarter","copy") if a in result.get("actions",[])]
@@ -125,5 +118,5 @@ def answer():
 try:
     text, files = answer()
 except Exception as error:
-    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + (str(error) if isinstance(error, RuntimeError) and str(error).startswith("Gemini API ") else str(getattr(error,"code",""))) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
+    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + (str(error) if isinstance(error, RuntimeError) and str(error).startswith(("Gemini API ", "GitHub API ")) else str(getattr(error,"code",""))) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
 gh(comments, {"body":json.dumps({"kind":"robin-result","text":text[:14000],"files":files},ensure_ascii=False)})
