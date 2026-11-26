@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0",
+  "character": "Robin",
+  "units": {"blender": "meter", "measurements": "centimeter", "landmarks": "pixel"},
+  "design_targets_cm": {"height": 172, "bust_circumference": 108, "waist_circumference": 76, "hip_circumference": 116},
+  "reference": {
+    "front_image": null,
+    "side_image": null,
+    "back_image": null,
+    "camera_type_required": "orthographic",
+    "image_subject_height_px": null,
+    "scale_cm_per_pixel": null,
+    "landmarks": {
+      "front": {"top_head": null, "ground": null, "left_waist": null, "right_waist": null, "left_hip": null, "right_hip": null, "left_bust": null, "right_bust": null},
+      "side": {"top_head": null, "ground": null, "front_waist": null, "back_waist": null, "front_hip": null, "back_hip": null, "front_bust": null, "back_bust": null}
+    }
+  },
+  "derived_image_measurements_cm": {
+    "waist_frontal_width": null, "waist_side_depth": null,
+    "hip_frontal_width": null, "hip_side_depth": null,
+    "bust_frontal_width": null, "bust_side_depth": null
+  },
+  "mesh_measured_cm": {"height": 172, "bust_circumference": null, "waist_circumference": null, "hip_circumference": null},
+  "validation": {
+    "reference_image_present": false,
+    "pixel_landmarks_verified": false,
+    "front_side_scale_consistent": false,
+    "image_derived_values_are_approximate": true,
+    "circumferences_must_be_measured_on_mesh": true,
+    "ready_for_blender_morph": false,
+    "gemini_image_comparison_ready": false
+  }
+}
