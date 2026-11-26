@@ -1,15 +1,50 @@
 {
-  "checked_at_utc": "2026-11-26T10:30:33.090245+00:00",
+  "checked_at_utc": "2026-11-26T10:36:03.559311+00:00",
   "asset_sha256": "b88c46f7a5e60f646e4204f975c231fc5c5eaf41a233cb860076d9bfdc5dd5b8",
   "asset_version": "v0.5-working-base",
   "build_status": "WORKING_COPY_ONLY",
-  "gemini_status": "connection_error",
-  "inspection_scope": "CURRENT_PARTIAL_WORK_ONLY",
-  "reference_image_available": false,
-  "measured_height_cm": 172.0,
-  "measured_bust_cm": null,
-  "measured_waist_cm": null,
-  "measured_hips_cm": null,
-  "geometry_pass": false,
-  "gemini_approved": false
+  "inspector": "blender_report_geometry_gate_v1",
+  "inspection_scope": "DETERMINISTIC_REPORT_GATE",
+  "approved_targets_cm": {
+    "height": 172.0,
+    "bust": 94.0,
+    "waist": 72.0,
+    "hips": 100.0
+  },
+  "tolerances_cm": {
+    "height": 0.5,
+    "bust": 1.5,
+    "waist": 1.5,
+    "hips": 1.5
+  },
+  "measured_cm": {
+    "height": 172.0,
+    "bust": null,
+    "waist": null,
+    "hips": null
+  },
+  "unmeasured": [
+    "bust",
+    "waist",
+    "hips"
+  ],
+  "out_of_tolerance": {},
+  "stale_targets_in_report": {
+    "bust": {
+      "reported_cm": 108,
+      "approved_cm": 94.0
+    },
+    "waist": {
+      "reported_cm": 76,
+      "approved_cm": 72.0
+    },
+    "hips": {
+      "reported_cm": 116,
+      "approved_cm": 100.0
+    }
+  },
+  "geometry_gate": "UNVERIFIED_MISSING_MEASUREMENTS",
+  "reference_likeness": "PENDING_REFERENCE_IMAGE",
+  "rig_ready": false,
+  "walk_cycle_tested": false
 }

@@ -1,17 +1,22 @@
-# Robin — incremental Gemini inspector
+# Robin — deterministic geometry QA
 
-Checked: 2026-11-26T10:30:33.090245+00:00
+Checked UTC: 2026-11-26T10:36:03.559311+00:00
 
-Source version: v0.5-working-base
+Version: v0.5-working-base
 
-Gemini connection: connection_error
+## Gate: UNVERIFIED_MISSING_MEASUREMENTS
 
-## Current-stage observations and corrective orders
+Approved targets (cm): {"height": 172.0, "bust": 94.0, "waist": 72.0, "hips": 100.0}
 
-تعذر إتمام الفحص مع Gemini حالياً.
+Measured values (cm): {"height": 172.0, "bust": null, "waist": null, "hips": null}
 
-## Non-negotiable limits
-- Inspect the work that exists now; never wait for the finished character.
-- User's actual reference image is not in this repository; do not claim visual comparison with it.
-- Missing circumference and motion tests are UNMEASURED / UNTESTED, not PASS.
-- Only a later validated mesh and motion test can be approved.
+Missing measurements: bust, waist, hips
+
+Out of tolerance: {}
+
+Stale targets in source report: {"bust": {"reported_cm": 108, "approved_cm": 94.0}, "waist": {"reported_cm": 76, "approved_cm": 72.0}, "hips": {"reported_cm": 116, "approved_cm": 100.0}}
+
+This checker uses Blender-produced measurements only; it does not infer dimensions from images.
+Gemini's role is limited to summarizing this deterministic report in Arabic.
+Reference likeness remains pending until a reference image is available.
+Rigging and motion checks are not approved unless their tests are explicitly recorded.
