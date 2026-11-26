@@ -1,12 +1,12 @@
 {
   "status": "success",
-  "checked_at": "2026-11-26T10:33:51.407128+00:00",
+  "checked_at": "2026-11-26T10:35:38.715436+00:00",
   "run_id": 45736713490,
   "inspector_role": "Blender deterministic geometry gate; Gemini Arabic QA summary writer",
   "run_url": "https://github.com/beatreelapp/----/actions/runs/45736713490",
-  "gemini_status": "connection_error",
+  "gemini_status": "empty_response",
   "message_ar": "✅ اكتمل تشغيل البناء — تقرير قياسات مؤتمت",
-  "inspection_excerpt": "تعذر إتمام الفحص مع Gemini حالياً.",
+  "inspection_excerpt": "لم يُرجع Gemini ملخصاً نصياً؛ اعتمد التقرير على بوابة القياس الآلية فقط.",
   "deterministic_geometry_gate": {
     "status": "UNVERIFIED_MISSING_MEASUREMENTS",
     "approved_targets_cm": {
