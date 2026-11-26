@@ -1,57 +1,96 @@
-"""Incremental Robin QA: inspect every new published body version, not only final art."""
+"""Deterministic QA gate for the latest published Robin stage.
+
+No vision model estimates measurements. Missing values remain unverified.
+"""
 import datetime as dt
 import hashlib
 import json
 from pathlib import Path
-from auto_supervisor import gemini_check
 
 ROOT=Path("preview/v05")
 STATE=Path("team/inspection_state.json")
 REPORT=Path("team/inspection_latest.md")
-names=("robin_front.png","robin_back.png","robin_left.png","robin_right.png","robin_three_quarter.png")
-now=dt.datetime.now(dt.timezone.utc).isoformat()
-missing=[n for n in names if not (ROOT/n).is_file()]
-if missing:
-    print("PENDING_IMAGES",missing)
-    raise SystemExit(0)
-shots=[(n,(ROOT/n).read_bytes()) for n in names]
-raw=(ROOT/"qa_report.json").read_bytes() if (ROOT/"qa_report.json").is_file() else b"{}"
-try: qa=json.loads(raw)
-except ValueError: qa={}
-digest=hashlib.sha256(raw+b"".join(b for _,b in shots)).hexdigest()
-old=json.loads(STATE.read_text()) if STATE.is_file() else {}
-if old.get("asset_sha256")==digest and old.get("gemini_status")=="ok":
-    print("NO_NEW_ASSET_SKIP_GEMINI")
-    raise SystemExit(0)
-# An incomplete mesh is a valid inspection target; it is never an automatic approval.
-review,state=gemini_check("success","",[],shots,qa)
-status={
-    "checked_at_utc":now,"asset_sha256":digest,
-    "asset_version":qa.get("version","unknown"),
-    "build_status":qa.get("build_status","unknown"),
-    "gemini_status":state,
-    "inspection_scope":"CURRENT_PARTIAL_WORK_ONLY",
-    "reference_image_available":False,
-    "measured_height_cm":qa.get("height_cm_measured"),
-    "measured_bust_cm":qa.get("bust_cm_measured"),
-    "measured_waist_cm":qa.get("waist_cm_measured"),
-    "measured_hips_cm":qa.get("hips_cm_measured"),
-    "geometry_pass":qa.get("pass") is True,
-    "gemini_approved":False
-}
-STATE.write_text(json.dumps(status,ensure_ascii=False,indent=2)+"\n")
-REPORT.write_text(
-    "# Robin — incremental Gemini inspector\n\n"
-    +"Checked: "+now+"\n\n"
-    +"Source version: "+str(qa.get("version","unknown"))+"\n\n"
-    +"Gemini connection: "+state+"\n\n"
-    +"## Current-stage observations and corrective orders\n\n"
-    +review+"\n\n"
-    +"## Non-negotiable limits\n"
-    +"- Inspect the work that exists now; never wait for the finished character.\n"
-    +"- User's actual reference image is not in this repository; do not claim visual comparison with it.\n"
-    +"- Missing circumference and motion tests are UNMEASURED / UNTESTED, not PASS.\n"
-    +"- Only a later validated mesh and motion test can be approved.\n",
-    encoding="utf-8"
-)
-print("INCREMENTAL_INSPECTION",state,digest[:12])
+TARGETS_CM={"height":172.0,"bust":94.0,"waist":72.0,"hips":100.0}
+TOLERANCES_CM={"height":0.5,"bust":1.5,"waist":1.5,"hips":1.5}
+FIELDS={"height":"height_cm_measured","bust":"bust_cm_measured",
+        "waist":"waist_cm_measured","hips":"hips_cm_measured"}
+NAMES=("robin_front.png","robin_back.png","robin_left.png",
+       "robin_right.png","robin_three_quarter.png")
+
+def main():
+    now=dt.datetime.now(dt.timezone.utc).isoformat()
+    missing_images=[name for name in NAMES if not (ROOT/name).is_file()]
+    if missing_images:
+        print("PENDING_IMAGES",missing_images)
+        raise SystemExit(0)
+    shots=[(name,(ROOT/name).read_bytes()) for name in NAMES]
+    raw=(ROOT/"qa_report.json").read_bytes() if (ROOT/"qa_report.json").is_file() else b"{}"
+    try:
+        qa=json.loads(raw)
+    except ValueError:
+        qa={}
+    digest=hashlib.sha256(raw+b"".join(blob for _,blob in shots)).hexdigest()
+    measured={name:qa.get(key) for name,key in FIELDS.items()}
+    unmeasured=[name for name,value in measured.items()
+                if not isinstance(value,(int,float)) or isinstance(value,bool)]
+    out_of_tolerance={name:{"measured_cm":value,"target_cm":TARGETS_CM[name],
+                            "tolerance_cm":TOLERANCES_CM[name]}
+        for name,value in measured.items()
+        if name not in unmeasured and abs(float(value)-TARGETS_CM[name])>TOLERANCES_CM[name]}
+    reported_targets=qa.get("design_targets_cm") or {}
+    stale_targets={name:{"reported_cm":reported_targets.get(name),"approved_cm":value}
+        for name,value in TARGETS_CM.items()
+        if isinstance(reported_targets.get(name),(int,float)) and reported_targets.get(name)!=value}
+    if unmeasured:
+        gate="UNVERIFIED_MISSING_MEASUREMENTS"
+    elif out_of_tolerance or stale_targets:
+        gate="FAIL_OUT_OF_TOLERANCE_OR_STALE_TARGETS"
+    else:
+        gate="PASS_MEASURED_TOLERANCES"
+    status={
+        "checked_at_utc":now,
+        "asset_sha256":digest,
+        "asset_version":qa.get("version","unknown"),
+        "build_status":qa.get("build_status","unknown"),
+        "inspection_scope":"DETERMINISTIC_REPORT_GATE",
+        "approved_targets_cm":TARGETS_CM,
+        "tolerances_cm":TOLERANCES_CM,
+        "measured_cm":measured,
+        "unmeasured":unmeasured,
+        "out_of_tolerance":out_of_tolerance,
+        "stale_targets_in_report":stale_targets,
+        "geometry_gate":gate,
+        "reference_likeness":"PENDING_REFERENCE_IMAGE",
+        "rig_ready":qa.get("rig_ready",False),
+        "walk_cycle_tested":qa.get("walk_cycle_tested",False)
+    }
+    STATE.write_text(json.dumps(status,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    lines=[
+        "# Robin — deterministic geometry QA",
+        "",
+        "Checked UTC: "+now,
+        "",
+        "Version: "+str(qa.get("version","unknown")),
+        "",
+        "## Gate: "+gate,
+        "",
+        "Approved targets (cm): "+json.dumps(TARGETS_CM,ensure_ascii=False),
+        "",
+        "Measured values (cm): "+json.dumps(measured,ensure_ascii=False),
+        "",
+        "Missing measurements: "+(", ".join(unmeasured) if unmeasured else "none"),
+        "",
+        "Out of tolerance: "+json.dumps(out_of_tolerance,ensure_ascii=False),
+        "",
+        "Stale targets in source report: "+json.dumps(stale_targets,ensure_ascii=False),
+        "",
+        "This checker uses Blender-produced measurements only; it does not infer dimensions from images.",
+        "Gemini's role is limited to summarizing this deterministic report in Arabic.",
+        "Reference likeness remains pending until a reference image is available.",
+        "Rigging and motion checks are not approved unless their tests are explicitly recorded."
+    ]
+    REPORT.write_text("\n".join(lines)+"\n",encoding="utf-8")
+    print("ROBIN_DETERMINISTIC_GEOMETRY_GATE",gate)
+
+if __name__=="__main__":
+    main()
