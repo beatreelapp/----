@@ -47,7 +47,7 @@ jobs:
           retention-days: 3
   gemini_inspector:
     needs: director_and_qa
-    if: always()
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
