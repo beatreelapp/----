@@ -1,0 +1,14 @@
+{
+  "checked_at": "2026-11-26T01:31:23.671933+00:00",
+  "date": "2026-11-26",
+  "mode": "autonomous",
+  "gemini_status": "ok",
+  "source_build": "v0.4",
+  "target_build": "v0.5",
+  "target_built": false,
+  "actions": [
+    "gemini_report_ready_for_review",
+    "v05_geometry_build_waiting_for_free_worker_and_verified_QA"
+  ],
+  "safety": "No automatic paid Modal builds or original-mesh overwrite"
+}
