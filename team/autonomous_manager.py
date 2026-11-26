@@ -51,16 +51,17 @@ def main():
         "errors":errors,
         "workers":{
             "director":"ACTIVE",
-            "geometry_qa":"PASS" if not errors else "FAIL",
+            "source_asset_integrity":"PASS" if not errors else "FAIL",
+            "geometry_qa":"UNVERIFIED_NO_V05_METRICS",
             "blender":"WAITING_FOR_VERSIONED_V05_IMPLEMENTATION",
             "gemini":"INDEPENDENT_INSPECTION_WORKFLOW",
             "publisher":"V04_PREVIEW_AVAILABLE" if not errors else "BLOCKED"
         },
-        "approved_design_cm":{"height":172,"bust":108,"waist":76,"hips":116},
+        "approved_design_cm":{"height":172,"bust":94,"waist":72,"hips":100},
         "v05":"NOT_BUILT",
         "approval_policy":"Autonomous technical fixes allowed only in versioned files; no paid compute, no source overwrite.",
         "free_budget":{"modal_runs_per_day":0,"paid_api_calls":0,"github_manager_checks_per_day":1},
-        "next_action":"Implement topology-preserving v0.5 morph + T arms / A legs, then Blender measurement and animation QA",
+        "next_action":"Use the authorized Robin_Slim source for the next versioned candidate; measure from verified Blender landmarks before geometry PASS.",
         "gemini_must_review":True,
         "user_can_override":True
     }
