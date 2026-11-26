@@ -12,8 +12,25 @@ if change["key"]:
         raise ValueError("Shape key unavailable or ambiguous")
     targets[0].data.shape_keys.key_blocks[change["key"]].value=change["value"]
     bpy.context.view_layer.update()
+def envelope():
+    if not meshes:
+        return None
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    corners = []
+    for obj in meshes:
+        evaluated = obj.evaluated_get(depsgraph)
+        corners.extend(evaluated.matrix_world @ Vector(corner) for corner in evaluated.bound_box)
+    size = [max(p[i] for p in corners) - min(p[i] for p in corners) for i in range(3)]
+    units = scene.unit_settings
+    return {
+        "xyz_scene_units": size,
+        "xyz_cm": [round(v * units.scale_length * 100, 2) for v in size]
+                  if units.system in {"METRIC", "IMPERIAL"} else None,
+        "method": "World-space bounding box of all render-visible mesh objects, including clothing and accessories"
+    }
+
 if "inspect" in actions:
-    (out/"metrics.json").write_text(json.dumps({"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
+    (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope(),"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
 if "copy" in actions:
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"Robin-copy.blend"),compress=True)
 views = {"front":(0,-1,0),"side":(1,0,0),"three_quarter":(0.65,-1,0.1)}
