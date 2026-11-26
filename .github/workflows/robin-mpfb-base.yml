@@ -1,0 +1,24 @@
+name: Robin MPFB anatomy base
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and MPFB source
+        run: |
+          curl -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar -xJ
+          curl -fsSL https://codeload.github.com/makehumancommunity/mpfb2/zip/d9648f3257a0b9712281d466245f30d656250154 -o /tmp/mpfb.zip
+          unzip -q /tmp/mpfb.zip -d /tmp/mpfb
+      - name: Build editable body and render both views
+        env:
+          MPFB_SOURCE: /tmp/mpfb/mpfb2-d9648f3257a0b9712281d466245f30d656250154/src/mpfb
+        run: xvfb-run -a ./blender-4.3.2-linux-x64/blender -b -t 2 --python-exit-code 1 --python team/build_mpfb_base.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Robin-MPFB-base
+          path: build/robin-start/
+          if-no-files-found: error
