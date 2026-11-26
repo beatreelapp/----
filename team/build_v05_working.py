@@ -69,3 +69,43 @@ report={
 }
 (out/"qa_report.json").write_text(json.dumps(report,indent=2))
 print("ROBIN_V05_FREE_WORKER_WORKING_COPY_CREATED")
+
+
+# Engineering audit: intersect the actual mesh with horizontal planes.
+# Candidate loops are diagnostic only until anatomical landmarks are verified.
+import hashlib
+from collections import defaultdict
+verts=[body.matrix_world @ v.co for v in body.data.vertices]
+body.data.calc_loop_triangles()
+triangles=[tuple(t.vertices) for t in body.data.loop_triangles]
+def section(z):
+    graph=defaultdict(list)
+    def key(p): return tuple(round(float(x),6) for x in p)
+    for tri in triangles:
+        pts=[]
+        for i,j in ((0,1),(1,2),(2,0)):
+            a,b=verts[tri[i]],verts[tri[j]]
+            if (a.z<z<=b.z) or (b.z<z<=a.z):
+                pts.append(key(a+(b-a)*((z-a.z)/(b.z-a.z))))
+        if len(pts)==2 and pts[0]!=pts[1]:
+            a,b=pts
+            graph[a].append(b);graph[b].append(a)
+    seen=set();loops=[]
+    for start in graph:
+        if start in seen: continue
+        stack=[start];component=set()
+        while stack:
+            p=stack.pop()
+            if p in component: continue
+            component.add(p);stack.extend(graph[p])
+        seen.update(component)
+        if all(len(graph[p])==2 for p in component):
+            length=sum(math.dist(p,q) for p in component for q in graph[p])/2
+            loops.append({"perimeter_cm":round(length*100,3),"center_x_m":round(sum(p[0] for p in component)/len(component),5),"points":len(component)})
+    return sorted(loops,key=lambda x:x["perimeter_cm"],reverse=True)
+report["section_scan"]=[{"height_fraction":round(f/100,2),"z_m":round(lo.z+height*f/100,6),"closed_loops":section(lo.z+height*f/100+0.000001)} for f in range(42,81)]
+report["source_sha256"]=hashlib.sha256(source.read_bytes()).hexdigest()
+report["measurement_status"]="SECTION_SCAN_ONLY_LANDMARKS_UNVERIFIED"
+report["next_action"]="Review section loops and anatomical landmarks before bounded morphs; no approval yet."
+(out/"qa_report.json").write_text(json.dumps(report,indent=2)+"\n")
+print("ROBIN_SECTION_AUDIT_COMPLETE")
