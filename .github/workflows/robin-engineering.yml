@@ -1,0 +1,41 @@
+name: Robin engineering build and Gemini review
+on:
+  push:
+    paths:
+      - 'team/build_v06_candidate.py'
+      - 'team/robin_engineering.md'
+      - '.github/workflows/robin-engineering.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y blender xvfb
+      - run: xvfb-run -a blender -b -t 2 --python-exit-code 1 --python team/build_v06_candidate.py
+      - name: Review geometry with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=team python - <<'PY'
+          import json
+          from pathlib import Path
+          from auto_supervisor import gemini_check
+          out=Path("preview/v06")
+          shots=[(p.name,p.read_bytes()) for p in sorted(out.glob("*.png"))]
+          report=json.loads((out/"metrics.json").read_text())
+          report["engineering_order"]=Path("team/robin_engineering.md").read_text()
+          review,status=gemini_check("success","",[],shots,report)
+          (out/"gemini.md").write_text(status+"\n"+review)
+          if status!="ok": raise SystemExit(status)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Robin-engineering-review
+          path: preview/v06/
