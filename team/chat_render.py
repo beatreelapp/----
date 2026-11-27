@@ -30,7 +30,7 @@ def envelope():
     }
 
 if "inspect" in actions:
-    (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope(),"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
+    (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope(),"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"relative_controls":{o.name:[k.name for k in o.data.shape_keys.key_blocks if k != o.data.shape_keys.reference_key] for o in meshes if o.data.shape_keys and o.data.shape_keys.use_relative},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
 if "copy" in actions:
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"Robin-copy.blend"),compress=True)
 views = {"front":(0,-1,0),"side":(1,0,0),"back":(0,1,0),"three_quarter":(0.65,-1,0.1)}
