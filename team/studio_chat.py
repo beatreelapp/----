@@ -108,16 +108,24 @@ def answer():
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Groq API {exc.code}") from None
     else:
-        result = gemini_answer(instruction, parts)
+        result = gemini_answer(instruction, parts, request.get("gemini_model"))
     return execute_result(result, modeling, source)
 
-def gemini_answer(instruction, parts):
+def gemini_answer(instruction, parts, selected_model=None):
     headers = {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}
     payload = {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
     errors = []
     response = None
     endpoint = "https://generativelanguage.googleapis.com/v1beta/models/"
-    for model in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview"):
+    supported = {
+        "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+        "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview",
+        "gemini-2.5-flash", "gemini-2.5-flash-lite",
+    }
+    if selected_model is not None and selected_model not in supported:
+        raise ValueError("Unsupported Gemini model")
+    models = (selected_model,) if selected_model else ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview")
+    for model in models:
         try:
             candidate = call(endpoint + model + ":generateContent", headers, payload)
             if candidate.get("candidates") and candidate["candidates"][0].get("content", {}).get("parts"):
@@ -128,7 +136,8 @@ def gemini_answer(instruction, parts):
             errors.append(str(exc))
             if str(exc).startswith(("Gemini API 401:", "Gemini API 403:")):
                 raise
-        time.sleep(2)
+        if not selected_model:
+            time.sleep(2)
     if response is None:
         raise RuntimeError("Gemini API unavailable: " + "; ".join(errors))
     return json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"]))
