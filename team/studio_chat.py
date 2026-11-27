@@ -350,7 +350,14 @@ def explicit_mpfb(text):
     for key, number in re.findall(r"\b([a-z]+)\s*=\s*(\d*\.?\d+)", str(text)):
         if key in MPFB_CONTROLS and 0 <= float(number) <= 1:
             values[key] = float(number)
-    return values or None
+    if not values:
+        return None
+    # The builder needs all 14 controls. Unnamed ones keep the base body (Robin_MPFB_Base:
+    # female, every other control at its neutral 0.5), so only the named values change.
+    base = {key: 0.5 for key in MPFB_CONTROLS}
+    base["femininity"] = 1.0
+    base.update(values)
+    return base
 
 
 def handover_note(task, completed, checkpoint):
