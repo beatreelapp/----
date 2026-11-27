@@ -15,7 +15,10 @@ event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
 repo = os.environ["GITHUB_REPOSITORY"]
 base = "https://api.github.com/repos/" + repo
 comments = "/issues/" + str(event["issue"]["number"]) + "/comments"
-request = json.loads(event["comment"]["body"])
+def parse_message(body):
+    """Read the JSON message even if a client appended a footer or whitespace after it."""
+    return json.JSONDecoder().raw_decode(str(body).lstrip())[0]
+request = parse_message(event["comment"]["body"])
 GROQ_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 def call(url, headers, body=None, method=None, timeout=35):
     payload = None if body is None else json.dumps(body).encode()
@@ -341,7 +344,7 @@ def answer():
             if comment["id"] > current:
                 continue
             try:
-                msg = json.loads(comment["body"])
+                msg = parse_message(comment["body"])
             except ValueError:
                 continue
             if msg.get("kind") not in ("robin-request","robin-result") or msg.get("openrouter_check"):
@@ -442,7 +445,7 @@ def approved_checkpoint():
             if comment.get("user", {}).get("login") not in {"github-actions[bot]", repo.split("/", 1)[0]}:
                 continue
             try:
-                message = json.loads(comment["body"])
+                message = parse_message(comment["body"])
             except ValueError:
                 continue
             if message.get("kind") in {"robin-result", "robin-request"}:

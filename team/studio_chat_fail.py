@@ -9,7 +9,7 @@ info = json.loads(ack_file.read_text()) if ack_file.exists() else {}
 if info.get("done"):
     raise SystemExit(0)
 try:
-    worker = json.loads(event["comment"]["body"]).get("worker", "")
+    worker = json.JSONDecoder().raw_decode(event["comment"]["body"].lstrip())[0].get("worker", "")
 except ValueError:
     worker = ""
 names = {"gemini": "Gemini", "groq": "Groq", "openrouter": "OpenRouter", "blender": "Blender", "custom": "الخادم الخاص"}
