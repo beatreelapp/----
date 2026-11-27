@@ -6,6 +6,7 @@ import pathlib
 import re
 import subprocess
 import tempfile
+import uuid
 import urllib.request
 import urllib.error
 
@@ -134,6 +135,7 @@ def answer():
                 parts.append({"text":base64.b64decode(data).decode(errors="replace")[:100000]})
             else:
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
+    used_gemini_for_groq = False
     if request["worker"] == "groq":
         groq_model = request.get("groq_model") or "qwen/qwen3.8-27b"
         supported_groq_models = {"qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"}
@@ -155,15 +157,39 @@ def answer():
             raise RuntimeError("Groq API key is missing. Add the GROQ_API_KEY repository secret in GitHub Actions.")
         try:
             response = call("https://api.groq.com/openai/v1/chat/completions",
-                {"Authorization": "Bearer " + groq_key},
+                {
+                    "Authorization": "Bearer " + groq_key,
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                },
                 {"model":groq_model,"messages":[{"role":"system","content":instruction},{"role":"user","content":user_content}],"response_format":{"type":"json_object"}})
             result = json.loads(response["choices"][0]["message"]["content"])
         except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"Groq API {exc.code}") from None
+            with exc:
+                body = exc.read().decode("utf-8", errors="replace")
+            for key_name in ("GROQ_API_KEY", "GEMINI_API_KEY", "GH_TOKEN"):
+                secret = os.environ.get(key_name, "").strip()
+                if secret:
+                    body = body.replace(secret, "[redacted]")
+            marker = uuid.uuid4().hex
+            print(f"Groq API {exc.code} ({groq_model}) response body:", flush=True)
+            print(f"::stop-commands::{marker}", flush=True)
+            print(body, flush=True)
+            print(f"::{marker}::", flush=True)
+            if exc.code != 403:
+                raise RuntimeError(f"Groq API {exc.code}; see Actions log for response body") from None
+            try:
+                result = gemini_answer(instruction, parts)
+            except RuntimeError as fallback_error:
+                raise RuntimeError(f"Groq API 403; Gemini fallback failed: {fallback_error}") from None
+            used_gemini_for_groq = True
     else:
         result = gemini_answer(instruction, parts, request.get("gemini_model"))
     text, files = execute_result(result, modeling, source)
-    if request["worker"] != "groq" and result.get("_fallback_model") == "gemini-3.1-flash-lite":
+    if used_gemini_for_groq:
+        text = "استُخدم Gemini 3.1 Flash-Lite بعد رفض Groq الطلب (403).\n\n" + text
+    elif request["worker"] != "groq" and result.get("_fallback_model") == "gemini-3.1-flash-lite":
         text = "استُخدم Gemini 3.1 Flash-Lite لتعذّر الاتصال بالنموذج المختار.\n\n" + text
     return text, files
 
