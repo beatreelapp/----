@@ -1,5 +1,7 @@
 name: Robin studio chat
 on:
+  push:
+    branches: [robin-calf-test]
   issue_comment:
     types: [created]
 permissions:
@@ -20,3 +22,45 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ROBIN_CUSTOM_SERVERS: ${{ secrets.ROBIN_CUSTOM_SERVERS }}
+
+  calf_refinement:
+    if: github.event_name == 'push' && github.ref_name == 'robin-calf-test'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up the pinned Blender and MPFB runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgl1 libgl1-mesa-dri libxi6 libxrender1 libxfixes3 libxkbcommon0 libsm6 libxss1 libxxf86vm1 libgomp1 libpulse0 libegl1 python3-pil
+          pin=d9648f3257a0b9712281d466245f30d656250154
+          curl --retry 3 -fsSL "https://codeload.github.com/makehumancommunity/mpfb2/zip/$pin" -o "$RUNNER_TEMP/mpfb.zip"
+          unzip -q "$RUNNER_TEMP/mpfb.zip" -d "$RUNNER_TEMP"
+          curl --retry 3 -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
+      - name: Measure and refine the pinned Robin checkpoint
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '2'
+        run: |
+          set -euo pipefail
+          pin=d9648f3257a0b9712281d466245f30d656250154
+          export MPFB_SOURCE="$RUNNER_TEMP/mpfb2-$pin/src/mpfb"
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/config"
+          source_file=team/calf-test/Robin_MPFB_Base.blend
+          test "$(git hash-object "$source_file")" = 2a89f06755cf15c4da4714cca8a79625add8ab3d
+          xvfb-run -a "$RUNNER_TEMP/blender-4.3.2-linux-x64/blender" -b -Y --factory-startup -t 2 "$source_file" --python-exit-code 1 --python team/calf-test/refine.py -- "$RUNNER_TEMP/calf-results"
+          /usr/bin/python3 team/calf-test/compare.py "$RUNNER_TEMP/calf-results"
+      - name: Upload Blender files, renders and measurements
+        uses: actions/upload-artifact@v4
+        with:
+          name: Robin_Groq_Calf_Test
+          path: ${{ runner.temp }}/calf-results/
+          if-no-files-found: error
