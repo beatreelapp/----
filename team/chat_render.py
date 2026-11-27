@@ -33,7 +33,7 @@ if "inspect" in actions:
     (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope(),"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
 if "copy" in actions:
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"Robin-copy.blend"),compress=True)
-views = {"front":(0,-1,0),"side":(1,0,0),"three_quarter":(0.65,-1,0.1)}
+views = {"front":(0,-1,0),"side":(1,0,0),"back":(0,1,0),"three_quarter":(0.65,-1,0.1)}
 if meshes and any(v in actions for v in views):
     pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
     lo, hi = [Vector([fn(p[i] for p in pts) for i in range(3)]) for fn in (min,max)]
