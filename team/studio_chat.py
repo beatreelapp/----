@@ -41,6 +41,27 @@ def send_file(path):
     content = base64.b64encode(path.read_bytes()).decode()
     sha = gh("/git/blobs", {"content":content, "encoding":"base64"})["sha"]
     return {"name":path.name,"type":mimetypes.guess_type(path.name)[0] or "application/octet-stream","sha":sha}
+def custom_result(plan):
+    allowed_actions = {"inspect", "front", "side", "back", "three_quarter", "copy", "mpfb_build"}
+    if not isinstance(plan, dict) or not isinstance(plan.get("text"), str):
+        raise ValueError("Invalid custom server response")
+    actions = plan.get("actions")
+    if not isinstance(actions, list) or any(not isinstance(action, str) or action not in allowed_actions for action in actions):
+        raise ValueError("Invalid custom server actions")
+    result = {"text": plan["text"][:8000], "actions": actions}
+    if "shape_key" in plan:
+        result.update(shape_key=plan["shape_key"], value=plan.get("value"))
+    if "mpfb_build" in actions:
+        controls = set("femininity age muscle weight proportions cupsize firmness distance vertical waist hip buttocks thigh calf".split())
+        values = plan.get("mpfb")
+        if not isinstance(values, dict) or not values or any(
+            key not in controls or type(value) not in (int, float) or not 0 <= value <= 1
+            for key, value in values.items()
+        ):
+            raise ValueError("Invalid custom server MPFB controls")
+        result["mpfb"] = values
+    return result
+
 class RejectProviderRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -188,7 +209,7 @@ def answer():
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
     used_gemini_for_groq = False
     if request["worker"] == "custom":
-        result = custom_provider(request.get("provider", {}), instruction, parts)
+        result = custom_result(custom_provider(request.get("provider", {}), instruction, parts))
     elif request["worker"] == "groq":
         groq_model = request.get("groq_model") or "qwen/qwen3.8-27b"
         supported_groq_models = {"qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"}
@@ -207,7 +228,7 @@ def answer():
             user_content[0]["text"] += "\nThe selected Groq model is text-only and cannot inspect attached images. Say so clearly and ask the user to select Qwen 3.8 27B to review images."
         groq_key = os.environ.get("GROQ_API_KEY", "").strip()
         if not groq_key:
-            raise RuntimeError("Groq API key is missing. Add the GROQ_API_KEY repository secret in GitHub Actions.")
+            raise RuntimeError("Groq API is not configured in the backend.")
         try:
             response = call("https://api.groq.com/openai/v1/chat/completions",
                 {
@@ -249,7 +270,7 @@ def answer():
 def gemini_answer(instruction, parts, selected_model=None):
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
-        raise RuntimeError("Gemini API key is missing. Add the GEMINI_API_KEY repository secret in GitHub Actions.")
+        raise RuntimeError("Gemini API is not configured in the backend.")
     headers = {"x-goog-api-key":key}
     payload = {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
     errors = []
