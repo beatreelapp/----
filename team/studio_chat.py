@@ -60,9 +60,23 @@ def custom_result(plan):
         result["mpfb"] = values
     return result
 
+def handover_note(task, completed, checkpoint):
+    def short(value, limit):
+        line = " ".join(str(value or "").split())
+        return (line if len(line) <= limit else line[:limit - 1] + "…") or "—"
+
+    return "\n".join((
+        "مذكرة التسليم — سياق سابق",
+        "آخر مهمة: " + short(task, 160),
+        "آخر إجراء بنتيجة محفوظة: " + short(completed, 140),
+        "أحدث ملف محفوظ: " + short(checkpoint, 100),
+    ))
+
+
 def answer():
     current = event["comment"]["id"]
     history, source, previous_files = [], None, []
+    last_task = last_completed = saved_checkpoint = saved_artifact = ""
     for page in range(1, 1001):
         batch = gh(comments + "?per_page=100&page=" + str(page))
         for comment in batch:
@@ -77,7 +91,16 @@ def answer():
             if comment["id"] != current:
                 role = "المستخدم" if msg["kind"] == "robin-request" else "المشرف"
                 history.append(role + ": " + str(msg.get("text", ""))[:6000])
-                previous_files.extend(msg.get("files", []))
+                files = msg.get("files", [])
+                previous_files.extend(files)
+                if msg["kind"] == "robin-request" and str(msg.get("text") or "").strip():
+                    last_task = msg["text"]
+                if msg["kind"] == "robin-result" and files:
+                    last_completed = msg.get("text") or "حُفظت نتيجة العمل"
+                    saved_artifact = files[0]["name"]
+                for file in files:
+                    if file["name"].lower().endswith((".blend", ".glb")):
+                        saved_checkpoint = file["name"]
             for file in msg.get("files",[]):
                 if file["name"].lower().endswith(".blend"):
                     source = file
@@ -93,7 +116,8 @@ def answer():
                         "proportions, cupsize, firmness, distance, vertical, waist, hip, buttocks, thigh, calf. "
                         "Use explicit user values verbatim. For updates inherit the most recent MPFB values from the conversation or metrics.json. "
                         "For a new body default unspecified controls to 0.5. mpfb_build creates a new version and returns a rigged blend and front, side and rear renders.")
-    parts = [{"text":"سجل المحادثة:\n" + "\n".join(history[-12:]) + "\nطلب المستخدم الآن:\n" + str(request.get("text", ""))}]
+    note = handover_note(last_task, last_completed, saved_checkpoint or saved_artifact)
+    parts = [{"text": note + "\n\nسجل المحادثة:\n" + "\n".join(history[-12:]) + "\nطلب المستخدم الآن:\n" + str(request.get("text", ""))}]
     recent = [f for f in previous_files if f["name"].lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".json"))][-3:]
     attachments = {f["sha"]: f for f in recent + request.get("files", [])}
     total_inline = 0
