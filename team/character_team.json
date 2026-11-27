@@ -1,9 +1,0 @@
-{
-  "Likeness and anatomy": "Approve front, profile and three-quarter head with matched focal setup. Mark eye corners, nasal root, mouth corners, chin and ear. Check neutral silhouette before makeup. Reference stays local unless authorized. Verify bust, waist and seat landmarks against closed sections.",
-  "Face rig and speech": "First assignment: identify paired inner lip rims and corners on a versioned copy, test jaw opening and show the mouth interior. Next test unilateral blink, smile and lip closure for M/B while speaking. Check upper teeth stay with skull, lower teeth with jaw and lids track the eyeballs.",
-  "Body rig and deformation": "Fit joint centers to this mesh, bind weights, test reaching overhead, bending elbows, sitting and stepping. Capture front and side poses. Check shoulder volume, knee folds and hand articulation.",
-  "Performance animation": "Stage a short listening-to-speaking beat. Animate gaze, head response and expression with intentional timing. Use an authorized performance reference when available; check contacts, weight transfer and foot sliding over a walk and stop.",
-  "Skin, eyes and hair": "Test neutral close-ups under two light directions. Inspect skin roughness, subsurface response at scene scale, corneal highlights, lid contact, hairline breakup and strand variation. Check both final and mobile materials.",
-  "Garments and secondary motion": "Keep the overlay garment separate. Inspect collar, sleeves and hem during reaches, turns and steps. Review ponytail lag and settling after the head stops.",
-  "Independent QA and delivery": "Record geometry and GLB inventory for each candidate. Review motion clips as well as stills. Compare playback after export in the target viewer. Flag missing controls, missing clips and untested features; Gemini provides visual notes when available. Owner approves likeness."
-}
