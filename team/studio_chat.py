@@ -223,7 +223,7 @@ def answer():
                 source_notice = f"استُخدمت النسخة المعتمدة من محادثة روبن #13: {source['name']}.\n\n"
         if not source:
             return "تعذّر فحص مفاتيح الشكل لأن سجل المحادثة لا يحتوي على ملف Blender محفوظًا ولم تتوفر النسخة المعتمدة.", []
-        _, inspection_files = execute_result({"text": "", "actions": ["inspect"]}, True, source)
+        _, inspection_files = execute_result({"text": "", "actions": ["inspect_controls"]}, True, source)
         report_file = next(file for file in inspection_files if file["name"] == "metrics.json")
         report = json.loads(base64.b64decode(read_blob(report_file)))
         controls = report.get("relative_controls", {})
@@ -365,7 +365,7 @@ def gemini_answer(instruction, parts, selected_model=None):
 
 def execute_result(result, modeling, source):
     text = str(result["text"])
-    actions = [a for a in ("inspect","front","side","back","three_quarter","copy") if a in result.get("actions",[])]
+    actions = [a for a in ("inspect","inspect_controls","front","side","back","three_quarter","copy") if a in result.get("actions",[])]
     if modeling and "mpfb_build" in result.get("actions", []):
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
@@ -394,10 +394,42 @@ def execute_result(result, modeling, source):
         out.chmod(0o777)
         (root/"input.blend").write_bytes(base64.b64decode(read_blob(source)))
         script = pathlib.Path("team/chat_render.py").resolve()
-        dockerfile = root/"Dockerfile"
-        dockerfile.write_text("FROM ubuntu:24.04\nRUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y blender xvfb xauth && rm -rf /var/lib/apt/lists/*\n")
-        subprocess.run(["docker","build","-t","robin-chat-render","-"],input=dockerfile.read_bytes(),check=True)
-        subprocess.run(["docker","run","--rm","--network=none","--user","65534:65534","--cap-drop=ALL","--security-opt=no-new-privileges","--memory=4g","--pids-limit=256","-e","HOME=/tmp","-v",f"{root}/input.blend:/input.blend:ro","-v",f"{script}:/worker.py:ro","-v",f"{out}:/out","robin-chat-render","xvfb-run","-a","blender","-b","-Y","/input.blend","--python-exit-code","1","--python","/worker.py","--",*actions,json.dumps({"key":key,"value":result.get("value")})],check=True,timeout=300)
+        render_views = any(action in {"front", "side", "back", "three_quarter"} for action in actions)
+        dockerfile = """FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl xz-utils xvfb xauth libgl1 libgl1-mesa-dri libxi6 libxrender1 libxfixes3 libxkbcommon0 libsm6 libxss1 libxxf86vm1 libgomp1 libpulse0 libegl1 && rm -rf /var/lib/apt/lists/*
+RUN mkdir /opt/blender && curl --retry 3 -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz | tar -xJ --strip-components=1 -C /opt/blender && /opt/blender/blender --version
+"""
+        image = "robin-chat-render:4.3.2"
+        container = "robin-render-" + uuid.uuid4().hex
+        phase = "تجهيز Blender"
+        try:
+            if subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode:
+                print("Robin: preparing Blender 4.3.2", flush=True)
+                subprocess.run(["docker", "build", "-t", image, "-"],
+                               input=dockerfile.encode(), check=True, timeout=360)
+            phase = "فتح الملف وإخراج المعاينات" if render_views else "فتح الملف والفحص أو الحفظ"
+            print(f"Robin: starting Blender ({', '.join(actions)})", flush=True)
+            launcher = ["xvfb-run", "-a"] if render_views else []
+            subprocess.run([
+                "docker", "run", "--rm", "--name", container, "--network=none",
+                "--user", "65534:65534", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                "--memory=4g", "--pids-limit=256", "--cpus=2", "-e", "HOME=/tmp",
+                "-e", "LIBGL_ALWAYS_SOFTWARE=1", "-e", "LP_NUM_THREADS=2",
+                "-v", f"{root}/input.blend:/input.blend:ro", "-v", f"{script}:/worker.py:ro",
+                "-v", f"{out}:/out", image, *launcher, "/opt/blender/blender", "-b", "-Y",
+                "--factory-startup", "-t", "2", "/input.blend", "--python-exit-code", "1",
+                "--python", "/worker.py", "--", *actions,
+                json.dumps({"key": key, "value": result.get("value")}),
+            ], check=True, timeout=420 if render_views else 120)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"Blender: انتهت المهلة خلال مرحلة {phase} ({error.timeout} ثانية).") from None
+        except subprocess.CalledProcessError as error:
+            raise RuntimeError(f"Blender: تعذّرت مرحلة {phase} (رمز الخروج {error.returncode}).") from None
+        finally:
+            try:
+                subprocess.run(["docker", "rm", "-f", container], capture_output=True, timeout=10)
+            except subprocess.TimeoutExpired:
+                print("Robin: container cleanup timed out", flush=True)
         files = [send_file(p) for p in sorted(out.iterdir()) if p.name in {"front.png","side.png","back.png","three_quarter.png","Robin-copy.blend","metrics.json"}]
         if not files:
             return "شغّل Blender الطلب، لكن لم ينتج ملفًا أو صورة.", []
@@ -409,5 +441,5 @@ def execute_result(result, modeling, source):
 try:
     text, files = answer()
 except Exception as error:
-    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + (str(error) if isinstance(error, RuntimeError) and str(error).startswith(("Gemini API ", "GitHub API ", "Groq API ", "Provider API ")) else str(getattr(error,"code",""))) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
+    text, files = "تعذّر إكمال الطلب. تفاصيل التشغيل: " + type(error).__name__ + " " + (str(error) if isinstance(error, RuntimeError) and str(error).startswith(("Gemini API ", "GitHub API ", "Groq API ", "Provider API ", "Blender: ")) else str(getattr(error,"code",""))) + (" (Gemini API)" if "generativelanguage.googleapis.com" in str(getattr(error,"url","")) else " (GitHub API)" if "api.github.com" in str(getattr(error,"url","")) else "") + "\nhttps://github.com/"+repo+"/actions/runs/"+os.environ["GITHUB_RUN_ID"], []
 gh(comments, {"body":json.dumps({"kind":"robin-result","text":text[:14000],"files":files},ensure_ascii=False)})
