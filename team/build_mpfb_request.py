@@ -49,6 +49,16 @@ alt={uuid:eye_mats[0].name} if uuid and eye_mats else None
 eyes=HumanService.add_mhclo_asset(str(eyes_clo[0]),body,asset_type='Eyes',subdiv_levels=0,material_type='MAKESKIN',alternative_materials=alt)
 if not eyes or not any(m.type=='ARMATURE' and m.object==rig for m in eyes.modifiers) or not eyes.vertex_groups: raise RuntimeError('Eyes are not attached to the rig')
 print('ROBIN: eyes',eyes_clo[0],'material',eye_mats[0] if eye_mats else 'default','groups',[g.name for g in eyes.vertex_groups])
+skins=sorted(AssetService.list_mhmat_assets('skins'),key=str)
+print('ROBIN: skins available',[f.stem for f in skins])
+def skin_rank(f):
+    n=str(f).lower()
+    return (not ('female' in n and 'caucasian' in n), 'young' not in n, 'middleage' in n or 'old' in n, n)
+if not skins: raise RuntimeError('No skins in the system assets pack')
+skin=sorted(skins,key=skin_rank)[0]
+HumanService.set_character_skin(str(skin),body,skin_type='ENHANCED_SSS')
+if not body.material_slots or not body.material_slots[0].material: raise RuntimeError('Skin material was not applied')
+print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
 out.mkdir(parents=True,exist_ok=True)
@@ -104,4 +114,20 @@ for test_name,moves in motion_tests.items():
     bpy.ops.render.render(write_still=True)
 rest()
 print('ROBIN: motion test renders done (saved .blend stays in rest pose)')
+scene.render.engine='CYCLES'
+scene.cycles.device='CPU'
+scene.cycles.samples=16
+scene.render.threads_mode='AUTO'
+scene.render.resolution_x=scene.render.resolution_y=600
+scene.cycles.use_denoising=True
+world=scene.world or bpy.data.worlds.new('World'); scene.world=world; world.use_nodes=True
+bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.55,0.58,1); bg.inputs[1].default_value=0.6
+bpy.ops.object.light_add(type='AREA',location=(center.x-1.2,center.y-2.5,hi.z+0.3)); key=bpy.context.object
+key.data.energy=900; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
+scene.render.filepath=str(out/'face_skin.png'); bpy.ops.render.render(write_still=True)
+cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
+cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+scene.render.resolution_x=540; scene.render.resolution_y=800
+scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
+print('ROBIN: skin renders done')
 (out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name},indent=2))
