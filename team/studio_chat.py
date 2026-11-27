@@ -90,12 +90,20 @@ def answer():
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
     if request["worker"] == "groq":
         prompt = "\n".join(p["text"] for p in parts if "text" in p)
-        if any("inlineData" in p for p in parts):
-            prompt += "\nImages/PDF are not visible to this text-only model. Do not claim to review them."
+        images = [p["inlineData"] for p in parts
+                  if "inlineData" in p and p["inlineData"].get("mimeType") in ("image/jpeg", "image/png", "image/webp")]
+        if len(images) > 3:
+            images = images[-3:]
+            prompt += "\nOnly the three most recent attached images are included in this Groq request."
+        user_content = [{"type":"text","text":prompt}]
+        user_content.extend({"type":"image_url","image_url":{"url":"data:"+image["mimeType"]+";base64,"+image["data"]}} for image in images)
+        groq_key = os.environ.get("GROQ_API_KEY")
+        if not groq_key:
+            raise RuntimeError("Groq API key is missing")
         try:
             response = call("https://api.groq.com/openai/v1/chat/completions",
-                {"Authorization": "Bearer " + os.environ["GROQ_API_KEY"]},
-                {"model":"openai/gpt-oss-120b","messages":[{"role":"system","content":instruction},{"role":"user","content":prompt}],"response_format":{"type":"json_object"}})
+                {"Authorization": "Bearer " + groq_key},
+                {"model":"qwen/qwen3.8-27b","messages":[{"role":"system","content":instruction},{"role":"user","content":user_content}],"response_format":{"type":"json_object"}})
             result = json.loads(response["choices"][0]["message"]["content"])
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Groq API {exc.code}") from None
