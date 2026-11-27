@@ -6,7 +6,6 @@ import pathlib
 import re
 import subprocess
 import tempfile
-import time
 import urllib.request
 import urllib.error
 
@@ -151,9 +150,9 @@ def answer():
             user_content.extend({"type":"image_url","image_url":{"url":"data:"+image["mimeType"]+";base64,"+image["data"]}} for image in images)
         elif images:
             user_content[0]["text"] += "\nThe selected Groq model is text-only and cannot inspect attached images. Say so clearly and ask the user to select Qwen 3.8 27B to review images."
-        groq_key = os.environ.get("GROQ_API_KEY")
+        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
         if not groq_key:
-            raise RuntimeError("Groq API key is missing")
+            raise RuntimeError("Groq API key is missing. Add the GROQ_API_KEY repository secret in GitHub Actions.")
         try:
             response = call("https://api.groq.com/openai/v1/chat/completions",
                 {"Authorization": "Bearer " + groq_key},
@@ -163,10 +162,16 @@ def answer():
             raise RuntimeError(f"Groq API {exc.code}") from None
     else:
         result = gemini_answer(instruction, parts, request.get("gemini_model"))
-    return execute_result(result, modeling, source)
+    text, files = execute_result(result, modeling, source)
+    if request["worker"] != "groq" and result.get("_fallback_model") == "gemini-3.1-flash-lite":
+        text = "استُخدم Gemini 3.1 Flash-Lite لتعذّر الاتصال بالنموذج المختار.\n\n" + text
+    return text, files
 
 def gemini_answer(instruction, parts, selected_model=None):
-    headers = {"x-goog-api-key":os.environ["GEMINI_API_KEY"]}
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("Gemini API key is missing. Add the GEMINI_API_KEY repository secret in GitHub Actions.")
+    headers = {"x-goog-api-key":key}
     payload = {"systemInstruction":{"parts":[{"text":instruction}]},"contents":[{"role":"user","parts":parts}],"generationConfig":{"responseMimeType":"application/json"}}
     errors = []
     response = None
@@ -178,7 +183,8 @@ def gemini_answer(instruction, parts, selected_model=None):
     }
     if selected_model is not None and selected_model not in supported:
         raise ValueError("Unsupported Gemini model")
-    models = (selected_model,) if selected_model else ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3-flash-preview")
+    fallback = "gemini-3.1-flash-lite"
+    models = tuple(dict.fromkeys((selected_model or fallback, fallback)))
     for model in models:
         try:
             candidate = call(endpoint + model + ":generateContent", headers, payload)
@@ -188,13 +194,18 @@ def gemini_answer(instruction, parts, selected_model=None):
             errors.append(model + ": empty response")
         except RuntimeError as exc:
             errors.append(str(exc))
-            if str(exc).startswith(("Gemini API 401:", "Gemini API 403:")):
+            if not str(exc).startswith((
+                "Gemini API 404:", "Gemini API 429:", "Gemini API 500:",
+                "Gemini API 502:", "Gemini API 503:", "Gemini API 504:",
+                "Gemini API transport error:",
+            )):
                 raise
-        if not selected_model:
-            time.sleep(2)
     if response is None:
         raise RuntimeError("Gemini API unavailable: " + "; ".join(errors))
-    return json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"]))
+    result = json.loads("".join(p.get("text","") for p in response["candidates"][0]["content"]["parts"] if not p.get("thought")))
+    if selected_model and model != selected_model:
+        result["_fallback_model"] = model
+    return result
 
 def execute_result(result, modeling, source):
     text = str(result["text"])
