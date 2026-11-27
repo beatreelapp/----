@@ -1,0 +1,26 @@
+{
+  "requested_controls": {
+    "femininity": 1.0,
+    "age": 0.5,
+    "muscle": 0.5,
+    "weight": 0.5,
+    "proportions": 0.5,
+    "cupsize": 0.5,
+    "firmness": 0.5,
+    "distance": 0.5,
+    "vertical": 0.5,
+    "waist": 0.5,
+    "hip": 0.5,
+    "buttocks": 0.5,
+    "thigh": 0.5,
+    "calf": 0.5
+  },
+  "mpfb_gender": 0.0,
+  "visible_body_bounds_cm": [
+    97.12,
+    38.41,
+    159.12
+  ],
+  "bones": 163,
+  "mesh": "Robin | MPFB body"
+}
