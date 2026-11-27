@@ -6,6 +6,7 @@ scene = bpy.context.scene
 meshes = [o for o in scene.objects if o.type=="MESH" and not o.hide_render]
 out = Path("/out")
 change=json.loads(actions.pop())
+print("Robin: checkpoint opened; actions=" + ",".join(actions), flush=True)
 if change["key"]:
     targets=[o for o in meshes if o.data.shape_keys and o.data.shape_keys.use_relative and o.data.shape_keys.key_blocks.get(change["key"]) and o.data.shape_keys.key_blocks.get(change["key"]) != o.data.shape_keys.reference_key]
     if len(targets)!=1:
@@ -29,9 +30,11 @@ def envelope():
         "method": "World-space bounding box of all render-visible mesh objects, including clothing and accessories"
     }
 
-if "inspect" in actions:
-    (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope(),"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"relative_controls":{o.name:[k.name for k in o.data.shape_keys.key_blocks if k != o.data.shape_keys.reference_key] for o in meshes if o.data.shape_keys and o.data.shape_keys.use_relative},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
+if "inspect" in actions or "inspect_controls" in actions:
+    print("Robin: inspecting shape controls", flush=True)
+    (out/"metrics.json").write_text(json.dumps({"visible_mesh_bounds":envelope() if "inspect" in actions else None,"controls":{o.name:list(o.data.shape_keys.key_blocks.keys()) for o in meshes if o.data.shape_keys},"relative_controls":{o.name:[k.name for k in o.data.shape_keys.key_blocks if k != o.data.shape_keys.reference_key] for o in meshes if o.data.shape_keys and o.data.shape_keys.use_relative},"meshes":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes)},indent=2))
 if "copy" in actions:
+    print("Robin: saving checkpoint", flush=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(out/"Robin-copy.blend"),compress=True)
 views = {"front":(0,-1,0),"side":(1,0,0),"back":(0,1,0),"three_quarter":(0.65,-1,0.1)}
 if meshes and any(v in actions for v in views):
@@ -57,4 +60,6 @@ if meshes and any(v in actions for v in views):
             cam.location=center+Vector(d).normalized()*size*2
             cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
             scene.render.filepath=str(out/(name+'.png'))
+            print(f"Robin: rendering {name}", flush=True)
             bpy.ops.render.render(write_still=True)
+            print(f"Robin: rendered {name}", flush=True)
