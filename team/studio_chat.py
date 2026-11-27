@@ -321,6 +321,22 @@ def custom_provider(config, instruction, parts):
     return json.loads(reply)
 
 
+def direct_picture_request(text):
+    """Plain picture requests go straight to Blender, without asking a language model to decide."""
+    t = " ".join(str(text).split())
+    if not t or len(t) > 120 or not re.search(r"صور|صورة|لقطة|render|preview|picture", t, re.I):
+        return None
+    if re.search(r"كب[ّ]?ر|صغ[ّ]?ر|عد[ّ]?ل|غي[ّ]?ر|زِد|زد|أنقص|انقص|احذف|أضف|اضف|change|make|increase|decrease", t, re.I):
+        return None
+    views = []
+    if re.search(r"أمام|امام|front", t, re.I): views.append("front")
+    if re.search(r"جانب|side|profile", t, re.I): views.append("side")
+    if re.search(r"خلف|ظهر|back", t, re.I): views.append("back")
+    if re.search(r"3/4|ثلاث(?:ة)? أرباع|ثلاثة ارباع|three", t, re.I): views.append("three_quarter")
+    if re.search(r"كل الزوايا|كل الجهات|all", t, re.I): views = ["front", "side", "back", "three_quarter"]
+    return views or ["three_quarter"]
+
+
 def handover_note(task, completed, checkpoint):
     def short(value, limit):
         line = " ".join(str(value or "").split())
@@ -400,8 +416,15 @@ def answer():
     inspect_requested = modeling and re.search(r"shape[ _-]?keys?|مفاتيح الشكل", request_text, re.I) and re.search(
         r"\binspect\b|\bfind\b|افحص|اكتشف", request_text, re.I
     )
+    picture_views = direct_picture_request(request_text) if modeling else None
+    if picture_views and not source:
+        source = approved_checkpoint()
+    if source and modeling:
+        parts.append({"text": "ملف Blender المتاح للعمل عليه الآن: " + source["name"] + ". استعمله للصور والتعديل."})
     if inspect_requested:
         result, used_gemini_for_groq = {"actions": ["inspect_controls"]}, False
+    elif picture_views and source:
+        result, used_gemini_for_groq = {"text": "", "actions": picture_views}, False
     else:
         result, used_gemini_for_groq = plan_request(instruction, parts)
     source_notice = ""
