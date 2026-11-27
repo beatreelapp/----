@@ -84,4 +84,24 @@ scene.display.shading.color_type='TEXTURE'
 scene.render.filepath=str(out/'face.png')
 bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'Robin_MPF​​B_Base.blend'.replace('\u200b','')),compress=True)
+from math import radians
+from mathutils import Matrix
+def turn(names,axis,deg):
+    for n in names:
+        pb=rig.pose.bones[n]; h=pb.head.copy()
+        pb.matrix=Matrix.Translation(h)@Matrix.Rotation(radians(deg),4,axis)@Matrix.Translation(-h)@pb.matrix
+        bpy.context.view_layer.update()
+def rest():
+    for pb in rig.pose.bones: pb.matrix_basis=Matrix.Identity(4)
+    bpy.context.view_layer.update()
+motion_tests={'face_look':[(('eye.L','eye.R'),'Z',25)],
+    'face_blink':[(('orbicularis03.L','orbicularis03.R'),'X',35),(('orbicularis04.L','orbicularis04.R'),'X',-10)],
+    'face_jaw':[(('jaw',),'X',15)]}
+for test_name,moves in motion_tests.items():
+    rest()
+    for names,axis,deg in moves: turn(names,axis,deg)
+    scene.render.filepath=str(out/(test_name+'.png'))
+    bpy.ops.render.render(write_still=True)
+rest()
+print('ROBIN: motion test renders done (saved .blend stays in rest pose)')
 (out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name},indent=2))
