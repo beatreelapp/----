@@ -188,8 +188,20 @@ def openrouter_plan(instruction, parts):
     })
     try:
         reply = response["choices"][0]["message"]["content"]
+        if isinstance(reply, list):
+            reply = "\n".join(part["text"] for part in reply if isinstance(part, dict) and isinstance(part.get("text"), str))
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError("Empty model response")
         reply = re.sub(r"^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$", "", reply.strip(), flags=re.I)
-        plan = custom_result(json.loads(reply))
+        try:
+            decoded = json.loads(reply)
+        except ValueError:
+            # Show ordinary replies without interpreting free-form content as Blender instructions.
+            if reply.startswith(("{", "[")):
+                raise
+            plan = {"text": "رد نصي من النموذج. لم يُشغّل Blender.\n\n" + reply[:8000], "actions": []}
+        else:
+            plan = custom_result(decoded)
     except (ValueError, TypeError, AttributeError, IndexError, KeyError):
         raise OpenRouterError("response") from None
     router_health = {"state": "ok"}
