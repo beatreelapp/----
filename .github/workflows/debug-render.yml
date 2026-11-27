@@ -1,0 +1,39 @@
+name: Debug render (temporary)
+on:
+  push:
+    branches: [debug-render]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: docker pull -q ghcr.io/beatreelapp/robin-render:4.3.2
+      - name: Fetch test blend
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mkdir -p /tmp/w/out && chmod 777 /tmp/w/out
+          curl -sfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" https://api.github.com/repos/${GITHUB_REPOSITORY}/git/blobs/2a89f06755cf15c4da4714cca8a79625add8ab3d -o /tmp/w/input.blend
+          ls -la /tmp/w/input.blend
+      - name: A version
+        run: timeout 60 docker run --rm ghcr.io/beatreelapp/robin-render:4.3.2 /opt/blender/blender --version || echo "A failed $?"
+      - name: B open file only, no X
+        run: |
+          start=$(date +%s)
+          timeout 150 docker run --rm --user 65534:65534 -e HOME=/tmp -v /tmp/w/input.blend:/input.blend:ro ghcr.io/beatreelapp/robin-render:4.3.2 /opt/blender/blender -b --factory-startup -t 2 /input.blend --python-expr "import bpy;print('OPENED', len(bpy.data.objects), sum(len(o.data.vertices) for o in bpy.data.objects if o.type=='MESH'))" 2>&1 | tail -15 || echo "B failed"
+          echo "B seconds $(( $(date +%s)-start ))"
+      - name: C workbench render without xvfb
+        run: |
+          start=$(date +%s)
+          timeout 200 docker run --rm --user 65534:65534 -e HOME=/tmp -e LIBGL_ALWAYS_SOFTWARE=1 -v /tmp/w/input.blend:/input.blend:ro -v $PWD/team/chat_render.py:/worker.py:ro -v /tmp/w/out:/out ghcr.io/beatreelapp/robin-render:4.3.2 /opt/blender/blender -b --factory-startup -t 2 /input.blend --python-exit-code 1 --python /worker.py -- front '{"key": null, "value": null}' 2>&1 | tail -25 || echo "C failed"
+          echo "C seconds $(( $(date +%s)-start ))"; ls -la /tmp/w/out
+      - name: D workbench render with xvfb
+        run: |
+          rm -f /tmp/w/out/*; start=$(date +%s)
+          timeout 200 docker run --rm --user 65534:65534 -e HOME=/tmp -e LIBGL_ALWAYS_SOFTWARE=1 -v /tmp/w/input.blend:/input.blend:ro -v $PWD/team/chat_render.py:/worker.py:ro -v /tmp/w/out:/out ghcr.io/beatreelapp/robin-render:4.3.2 xvfb-run -a /opt/blender/blender -b --factory-startup -t 2 /input.blend --python-exit-code 1 --python /worker.py -- front '{"key": null, "value": null}' 2>&1 | tail -25 || echo "D failed"
+          echo "D seconds $(( $(date +%s)-start ))"; ls -la /tmp/w/out
