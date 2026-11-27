@@ -337,6 +337,29 @@ def direct_picture_request(text):
     return views or ["three_quarter"]
 
 
+MPFB_CONTROLS = set("femininity age muscle weight proportions cupsize firmness distance vertical waist hip buttocks thigh calf".split())
+def explicit_mpfb(text):
+    """If the user typed mpfb_build with explicit control=value pairs, use exactly those values.
+
+    This avoids relying on a model to decide, and it stops picture words in the same message
+    from routing the request to a render of the old file instead of building the new one.
+    """
+    if "mpfb_build" not in str(text):
+        return None
+    values = {}
+    for key, number in re.findall(r"\b([a-z]+)\s*=\s*(\d*\.?\d+)", str(text)):
+        if key in MPFB_CONTROLS and 0 <= float(number) <= 1:
+            values[key] = float(number)
+    if not values:
+        return None
+    # The builder needs all 14 controls. Unnamed ones keep the base body (Robin_MPFB_Base:
+    # female, every other control at its neutral 0.5), so only the named values change.
+    base = {key: 0.5 for key in MPFB_CONTROLS}
+    base["femininity"] = 1.0
+    base.update(values)
+    return base
+
+
 def handover_note(task, completed, checkpoint):
     def short(value, limit):
         line = " ".join(str(value or "").split())
@@ -421,7 +444,10 @@ def answer():
         source = approved_checkpoint()
     if source and modeling:
         parts.append({"text": "ملف Blender المتاح للعمل عليه الآن: " + source["name"] + ". استعمله للصور والتعديل."})
-    if inspect_requested:
+    explicit = explicit_mpfb(request_text) if modeling else None
+    if explicit:
+        result, used_gemini_for_groq = {"text": "بناء MPFB بالقيم المطلوبة.", "actions": ["mpfb_build"], "mpfb": explicit}, False
+    elif inspect_requested:
         result, used_gemini_for_groq = {"actions": ["inspect_controls"]}, False
     elif picture_views and source:
         result, used_gemini_for_groq = {"text": "", "actions": picture_views}, False
