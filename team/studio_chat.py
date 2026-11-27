@@ -72,7 +72,7 @@ def answer():
                         "For a new body default unspecified controls to 0.5. mpfb_build creates a new version and returns a rigged blend and front, side and rear renders.")
     parts = [{"text":"سجل المحادثة:\n" + "\n".join(history[-12:]) + "\nطلب المستخدم الآن:\n" + str(request.get("text", ""))}]
     recent = [f for f in previous_files if f["name"].lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".json"))][-3:]
-    attachments = {f["sha"]: f for f in recent + request["files"]}
+    attachments = {f["sha"]: f for f in recent + request.get("files", [])}
     total_inline = 0
     for file in attachments.values():
         mime = mimetypes.guess_type(file["name"])[0]
