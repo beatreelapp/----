@@ -648,10 +648,11 @@ def execute_result(result, modeling, source):
             status("Blender: يبني جسم MPFB ويصوّر 3 زوايا (2–5 دقائق)…")
             subprocess.run(["bash", "team/run_mpfb_request.sh", str(plan), str(root/"out")], check=True, timeout=600,
                            env={k:os.environ[k] for k in ("PATH","HOME","TMPDIR") if k in os.environ})
-            outputs = [root/"out"/name for name in ("front.png","side.png","back.png","Robin_MPFB_Base.blend","metrics.json")]
+            outputs = [root/"out"/name for name in ("front.png","side.png","back.png","face.png","Robin_MPFB_Base.blend","metrics.json")]
+            outputs = [p for p in outputs if p.name != "face.png" or p.is_file()]
             if not all(p.is_file() and p.stat().st_size for p in outputs):
                 raise RuntimeError("Incomplete Blender render")
-            return "طبّق Blender إعدادات MPFB التي أرسلها العامل. أرفقت المجسم وثلاث زوايا والتقرير.", [send_file(p) for p in outputs]
+            return "طبّق Blender إعدادات MPFB التي أرسلها العامل. أرفقت المجسم وثلاث زوايا وصورة الوجه والتقرير.", [send_file(p) for p in outputs]
     key = result.get("shape_key") if modeling else None
     if key:
         if not isinstance(key,str) or len(key)>120 or not isinstance(result.get("value"),(float,int)) or not 0<=result["value"]<=1:

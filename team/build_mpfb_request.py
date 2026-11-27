@@ -41,6 +41,14 @@ for key, (stem, neg, pos) in targets.items():
 bpy.context.view_layer.update()
 rig=HumanService.add_builtin_rig(body,'default',import_weights=True)
 if not rig or not body.find_armature(): raise RuntimeError('Missing weighted rig')
+eyes_clo=sorted(AssetService.list_mhclo_assets('eyes'),key=lambda f:('high-poly' not in str(f),str(f)))
+if not eyes_clo: raise RuntimeError('No eyes asset in the system assets pack')
+eye_mats=[f for f in AssetService.list_mhmat_assets('eyes') if f.stem=='green']
+uuid=next((l.split(None,1)[1].strip() for l in open(eyes_clo[0],encoding='utf-8',errors='ignore') if l.startswith('uuid ')),None)
+alt={uuid:eye_mats[0].name} if uuid and eye_mats else None
+eyes=HumanService.add_mhclo_asset(str(eyes_clo[0]),body,asset_type='Eyes',subdiv_levels=0,material_type='MAKESKIN',alternative_materials=alt)
+if not eyes or not any(m.type=='ARMATURE' and m.object==rig for m in eyes.modifiers) or not eyes.vertex_groups: raise RuntimeError('Eyes are not attached to the rig')
+print('ROBIN: eyes',eyes_clo[0],'material',eye_mats[0] if eye_mats else 'default','groups',[g.name for g in eyes.vertex_groups])
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
 out.mkdir(parents=True,exist_ok=True)
@@ -67,5 +75,13 @@ for name,direction in [('front',(0,-1,0)),('side',(1,0,0)),('back',(0,1,0))]:
     cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(name+'.png'))
     bpy.ops.render.render(write_still=True)
+head_lo=hi.z-(hi.z-lo.z)*0.14
+cam.data.ortho_scale=(hi.z-head_lo)*1.1
+cam.location=Vector((center.x,center.y,(hi.z+head_lo)/2))+Vector((0,-4,0))
+cam.rotation_euler=(Vector((center.x,center.y,(hi.z+head_lo)/2))-cam.location).to_track_quat('-Z','Y').to_euler()
+scene.render.resolution_x=scene.render.resolution_y=800
+scene.display.shading.color_type='TEXTURE'
+scene.render.filepath=str(out/'face.png')
+bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'Robin_MPF​​B_Base.blend'.replace('\u200b','')),compress=True)
 (out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name},indent=2))
