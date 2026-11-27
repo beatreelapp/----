@@ -671,7 +671,8 @@ RUN mkdir /opt/blender && curl --retry 3 -fsSL https://download.blender.org/rele
             phase = "فتح الملف وإخراج المعاينات" if render_views else "فتح الملف والفحص أو الحفظ"
             print(f"Robin: starting Blender ({', '.join(actions)})", flush=True)
             status("Blender: يفتح الملف ويصوّر (" + "، ".join(actions) + ")…")
-            launcher = ["xvfb-run", "-a"] if render_views else []
+            # xvfb hung for 14+ min in the debug run (probe D); the no-X path renders in ~4 s.
+            launcher = []
             subprocess.run([
                 "docker", "run", "--rm", "--name", container, "--network=none",
                 "--user", "65534:65534", "--cap-drop=ALL", "--security-opt=no-new-privileges",
