@@ -11,6 +11,13 @@ addon_utils.enable(package,default_set=True)
 from importlib import import_module
 HumanService=import_module(package+'.services.humanservice').HumanService
 TargetService=import_module(package+'.services.targetservice').TargetService
+LocationService=import_module(package+'.services.locationservice').LocationService
+AssetService=import_module(package+'.services.assetservice').AssetService
+import zipfile
+with zipfile.ZipFile(os.environ['ROBIN_ASSET_PACK']) as zf: zf.extractall(LocationService.get_user_data())
+AssetService.invalidate_pack_metadata_cache()
+if not AssetService.system_assets_pack_is_installed(): raise RuntimeError('MakeHuman system assets pack was not installed')
+print('ROBIN: system assets pack installed in',LocationService.get_user_data())
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 macro=TargetService.get_default_macro_info_dict()

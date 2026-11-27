@@ -6,5 +6,7 @@ curl --retry 3 -fsSL "https://codeload.github.com/makehumancommunity/mpfb2/zip/$
 unzip -q "$work/mpfb.zip" -d "$work"
 curl --retry 3 -fsSL https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz -o "$work/blender.tar.xz"
 tar -xJf "$work/blender.tar.xz" -C "$work"
-export MPFB_SOURCE="$work/mpfb2-$pin/src/mpfb" ROBIN_PLAN="$1" ROBIN_OUT="$2" BLENDER_USER_RESOURCES="$work/config"
+pack_url=files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip
+curl --retry 3 -fsSL "https://$pack_url" -o "$work/system_assets.zip" || curl --retry 3 -fsSL "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" -o "$work/system_assets.zip"
+export ROBIN_ASSET_PACK="$work/system_assets.zip" MPFB_SOURCE="$work/mpfb2-$pin/src/mpfb" ROBIN_PLAN="$1" ROBIN_OUT="$2" BLENDER_USER_RESOURCES="$work/config"
 xvfb-run -a "$work/blender-4.3.2-linux-x64/blender" -b -Y -t 2 --python-exit-code 1 --python team/build_mpfb_request.py
