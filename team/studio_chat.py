@@ -89,21 +89,28 @@ def answer():
             else:
                 parts.append({"inlineData":{"mimeType":mime,"data":data}})
     if request["worker"] == "groq":
+        groq_model = request.get("groq_model") or "qwen/qwen3.8-27b"
+        supported_groq_models = {"qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"}
+        if groq_model not in supported_groq_models:
+            raise ValueError("Unsupported Groq model")
         prompt = "\n".join(p["text"] for p in parts if "text" in p)
         images = [p["inlineData"] for p in parts
                   if "inlineData" in p and p["inlineData"].get("mimeType") in ("image/jpeg", "image/png", "image/webp")]
-        if len(images) > 3:
-            images = images[-3:]
-            prompt += "\nOnly the three most recent attached images are included in this Groq request."
         user_content = [{"type":"text","text":prompt}]
-        user_content.extend({"type":"image_url","image_url":{"url":"data:"+image["mimeType"]+";base64,"+image["data"]}} for image in images)
+        if groq_model == "qwen/qwen3.8-27b":
+            if len(images) > 3:
+                images = images[-3:]
+                user_content[0]["text"] += "\nOnly the three most recent attached images are included in this Groq request."
+            user_content.extend({"type":"image_url","image_url":{"url":"data:"+image["mimeType"]+";base64,"+image["data"]}} for image in images)
+        elif images:
+            user_content[0]["text"] += "\nThe selected Groq model is text-only and cannot inspect attached images. Say so clearly and ask the user to select Qwen 3.8 27B to review images."
         groq_key = os.environ.get("GROQ_API_KEY")
         if not groq_key:
             raise RuntimeError("Groq API key is missing")
         try:
             response = call("https://api.groq.com/openai/v1/chat/completions",
                 {"Authorization": "Bearer " + groq_key},
-                {"model":"qwen/qwen3.8-27b","messages":[{"role":"system","content":instruction},{"role":"user","content":user_content}],"response_format":{"type":"json_object"}})
+                {"model":groq_model,"messages":[{"role":"system","content":instruction},{"role":"user","content":user_content}],"response_format":{"type":"json_object"}})
             result = json.loads(response["choices"][0]["message"]["content"])
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Groq API {exc.code}") from None
