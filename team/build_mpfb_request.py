@@ -491,48 +491,67 @@ def make_lashes(amount):
     M=np.array(body.matrix_world); P=mix@M[:3,:3].T+M[:3,3]
     gid=body.vertex_groups['body'].index
     skin_v=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
-    count={}
-    for poly in me.polygons:
-        vs=list(poly.vertices)
-        if not all(skin_v[vs]): continue
-        for i in range(len(vs)):
-            e=tuple(sorted((vs[i],vs[(i+1)%len(vs)]))); count[e]=count.get(e,0)+1
-    border=[e for e,c in count.items() if c==1]
+    skin_ids=np.nonzero(skin_v)[0]
     mw=rig.matrix_world; rnd=random.Random(23)
     verts=[];faces=[];cols=[];weights=[];roots=[];info={}
     up_col=[(c/255)**2.2 for c in (0x3B,0x2A,0x22)]; lo_col=[(c/255)**2.2 for c in (0x5A,0x40,0x33)]
-    for side,bone in ((1,'eye.L'),(-1,'eye.R')):
+    def strip_root(gname):
+        """The MakeHuman helper lash strip on the lid: returns its root chain (ordered) and tip chain."""
+        vg=body.vertex_groups.get(gname)
+        if vg is None: return None
+        gi=vg.index; inv=set(v.index for v in me.vertices if any(g.group==gi and g.weight>0.5 for g in v.groups))
+        fs=[list(pl.vertices) for pl in me.polygons if all(x in inv for x in pl.vertices)]
+        if len(fs)<4: return None
+        ec={}; use={}
+        for f in fs:
+            for x in f: use[x]=use.get(x,0)+1
+            for i in range(len(f)):
+                e=tuple(sorted((f[i],f[(i+1)%len(f)]))); ec[e]=ec.get(e,0)+1
+        bnd=[e for e,c in ec.items() if c==1]; nb={}
+        for x,y in bnd: nb.setdefault(x,[]).append(y); nb.setdefault(y,[]).append(x)
+        corners=[x for x,c in use.items() if c==1 and x in nb]
+        if len(corners)!=4: return None
+        chains=[]; done=set()
+        for c0 in corners:
+            for nxt in nb[c0]:
+                ch=[c0,nxt]
+                while ch[-1] not in corners: ch.append([y for y in nb[ch[-1]] if y!=ch[-2]][0])
+                key=frozenset((ch[0],ch[-1],len(ch)))
+                if key in done: continue
+                done.add(key); chains.append(ch)
+        chains.sort(key=len,reverse=True); long2=chains[:2]
+        def bd(ch):
+            q=P[ch]; return np.mean([np.min(np.linalg.norm(P[skin_ids]-x,axis=1)) for x in q])
+        long2.sort(key=bd)
+        return long2[0],long2[1]
+    for side,bone,groups in ((1,'eye.L',('helper-l-eyelashes-1','helper-l-eyelashes-2')),(-1,'eye.R',('helper-r-eyelashes-1','helper-r-eyelashes-2'))):
         ec=np.array(mw@rig.pose.bones[bone].head)
-        near=[e for e in border if np.linalg.norm(P[e[0]]-ec)<0.022 and np.linalg.norm(P[e[1]]-ec)<0.022]
-        ids=sorted(set(i for e in near for i in e))
-        if len(ids)<10: info[bone]='no lid loop (%d)'%len(ids); continue
-        R=P[ids]
-        inner=R[np.argmin(R[:,0]*side)]; outer=R[np.argmax(R[:,0]*side)]
-        ax=outer-inner; L=np.linalg.norm(ax); ax/=L
-        # eyeball centre = centre of the lid loop pushed back (the eye bone head can sit behind it)
-        loop_c=R.mean(0); back=np.array([0,1.0,0]); ball=loop_c+back*0.011
-        def lid_line(upper):
-            pts=[(np.dot(p-inner,ax)/L,p,i) for p,i in zip(R,ids) if (p[2]-(inner[2]+ax[2]*np.dot(p-inner,ax)))*(1 if upper else -1)>0.0003]
-            pts.sort(key=lambda t:t[0]); return pts
-        for upper in (True,False):
-            pts=lid_line(upper)
-            if len(pts)<4: info[bone+('_up' if upper else '_low')]='few points %d'%len(pts); continue
-            ts=np.array([0]+[t for t,_,_ in pts]+[1]); ps=np.array([inner]+[p for _,p,_ in pts]+[outer]); vid=[None]+[i for *_,i in pts]+[None]
+        strips=[(g,strip_root(g)) for g in groups]
+        if any(r is None for _,r in strips): info[bone]='no helper strips '+str([g for g,r in strips if r is None]); continue
+        strips.sort(key=lambda t:-P[t[1][0]][:,2].mean())     # highest first = upper lid
+        for upper,(gname,(root_ch,tip_ch)) in zip((True,False),strips):
+            R=P[root_ch]; T=P[tip_ch]
+            if np.dot(R[-1]-R[0],np.array([side,0,0]))<0: R=R[::-1]
+            if np.dot(T[-1]-T[0],np.array([side,0,0]))<0: T=T[::-1]
+            seg=np.r_[0,np.cumsum(np.linalg.norm(np.diff(R,axis=0),axis=1))]; ts=seg/seg[-1]
+            segT=np.r_[0,np.cumsum(np.linalg.norm(np.diff(T,axis=0),axis=1))]; tsT=segT/segT[-1]
+            inner=R[0]; outer=R[-1]; ax=(outer-inner)/np.linalg.norm(outer-inner)
+            ball=ec
+            ps=R; vid=[int(skin_ids[np.argmin(np.linalg.norm(P[skin_ids]-x,axis=1))]) for x in R]
+            info[bone+('_up' if upper else '_low')+'_strip']=gname
             nl=int((120 if upper else 45)*amount); made=0
             clump_dir=None
             for k in range(nl):
                 s_=min(max((k+rnd.random())/nl,0.03),0.97)
                 if not upper and s_<0.12: continue
                 root=np.array([np.interp(s_,ts,ps[:,j]) for j in range(3)])
-                j=int(np.searchsorted(ts,s_)); cand=[x for x in (vid[max(j-1,0)],vid[min(j,len(vid)-1)]) if x is not None]
-                wv=min(cand,key=lambda x:np.linalg.norm(P[x]-root))
-                out_n=root-ball; out_n/=np.linalg.norm(out_n)
+                tipr=np.array([np.interp(s_,tsT,T[:,j]) for j in range(3)])
+                wv=vid[min(int(np.searchsorted(ts,s_)),len(vid)-1)]
+                out_n=tipr-root; out_n/=np.linalg.norm(out_n)
                 vert=np.array([0,0,1.0 if upper else -1.0])
-                root=root+out_n*0.0005+vert*0.0002
                 if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
                 else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
-                splay=ax*side*0  # keep in plane, outward lean below
-                d=out_n*0.8+vert*(0.35 if upper else 0.45)+ax*(0.25*(s_-0.4))
+                d=out_n+ax*(0.2*(s_-0.4))
                 if upper and k%4==0: clump_dir=d+np.array([rnd.gauss(0,0.08) for _ in range(3)])
                 if upper and clump_dir is not None: d=d*0.6+clump_dir*0.4
                 d=d/np.linalg.norm(d)
@@ -557,7 +576,7 @@ def make_lashes(amount):
     for wv,cnt in weights:
         for g in me.vertices[wv].groups:
             nm=gname[g.group]
-            if nm=='body' or g.weight<=0: continue
+            if nm not in rig.data.bones or g.weight<=0: continue
             vg=ob.vertex_groups.get(nm) or ob.vertex_groups.new(name=nm); vg.add(list(range(vi,vi+cnt)),g.weight,'REPLACE')
         vi+=cnt
     ob.parent=rig; ob.matrix_parent_inverse=rig.matrix_world.inverted()
