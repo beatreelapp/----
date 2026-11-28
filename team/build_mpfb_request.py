@@ -547,11 +547,12 @@ def make_lashes(amount):
                 root=np.array([np.interp(s_,ts,ps[:,j]) for j in range(3)])
                 tipr=np.array([np.interp(s_,tsT,T[:,j]) for j in range(3)])
                 wv=vid[min(int(np.searchsorted(ts,s_)),len(vid)-1)]
-                out_n=tipr-root; out_n/=np.linalg.norm(out_n)
+                out_n=root-ec; out_n/=np.linalg.norm(out_n)          # straight out from the eyeball centre (helper strips lie on the lid skin)
+                root=root+out_n*0.0003
                 vert=np.array([0,0,1.0 if upper else -1.0])
                 if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
                 else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
-                d=out_n+ax*(0.2*(s_-0.4))
+                d=out_n+vert*0.12+ax*(0.2*(s_-0.4))
                 if upper and k%4==0: clump_dir=d+np.array([rnd.gauss(0,0.08) for _ in range(3)])
                 if upper and clump_dir is not None: d=d*0.6+clump_dir*0.4
                 d=d/np.linalg.norm(d)
