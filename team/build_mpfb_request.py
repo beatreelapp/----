@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -616,6 +616,55 @@ def lash_gap(ob,roots):
         w=Mi@(e.matrix_world@e.data.vertices[r].co); ok,loc,_,_=b.closest_point_on_mesh(w)
         if ok: gaps.append((loc-w).length*1000)
     return {'max_mm':round(max(gaps),2),'mean_mm':round(sum(gaps)/len(gaps),3)} if gaps else {}
+def lid_margins():
+    """Front edge of each lid margin (the anterior lash line) as an edge loop of the mesh.
+    Base-mesh vertex 6785 sits on that loop for her left eye (found on the MakeHuman base mesh: the margin is
+    3 loops thick, this is the front one). The loop is closed around the eye; it is split at the corners."""
+    import numpy as np
+    from collections import defaultdict
+    me=body.data; n=len(me.vertices); keys=me.shape_keys
+    base=np.empty(n*3); (keys.reference_key.data if keys else me.vertices).foreach_get('co',base); base=base.reshape(n,3)
+    mix=base.copy()
+    if keys:
+        for kb in keys.key_blocks:
+            if kb==keys.reference_key or kb.mute or kb.value==0: continue
+            a=np.empty(n*3); kb.data.foreach_get('co',a); r=np.empty(n*3); kb.relative_key.data.foreach_get('co',r)
+            mix+=(a-r).reshape(n,3)*kb.value
+    M=np.array(body.matrix_world); P=mix@M[:3,:3].T+M[:3,3]
+    gid=body.vertex_groups['body'].index
+    skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+    ef=defaultdict(list); nbr=defaultdict(set)
+    for poly in me.polygons:
+        f=list(poly.vertices)
+        if not all(skin[f]): continue
+        for i in range(len(f)):
+            a,b=f[i],f[(i+1)%len(f)]; ef[frozenset((a,b))].append(poly.index); nbr[a].add(b); nbr[b].add(a)
+    def walk(a,b):
+        loop=[a,b]
+        while len(loop)<400:
+            a,b=loop[-2],loop[-1]
+            if len(nbr[b])!=4: return None
+            fs=set(ef[frozenset((a,b))]); nxt=[c for c in nbr[b] if c!=a and not (set(ef[frozenset((b,c))])&fs)]
+            if len(nxt)!=1: return None
+            if nxt[0]==loop[0]: return loop
+            loop.append(nxt[0])
+        return None
+    start_l=6785; x0=base[start_l]; start_r=int(np.argmin(np.linalg.norm(base-np.array([-x0[0],x0[1],x0[2]]),axis=1)))
+    out={}
+    for start in (start_l,start_r):
+        c=max(nbr[start],key=lambda m:abs(P[m][0]-P[start][0])/(np.linalg.norm(P[m]-P[start])+1e-12))
+        loop=walk(start,c)
+        if not loop: continue
+        L=P[loop]; side=1 if L[:,0].mean()>0 else -1
+        i0=int(np.argmin(L[:,0]*side)); i1=int(np.argmax(L[:,0]*side)); k=len(loop)
+        pa=[loop[(i0+j)%k] for j in range(((i1-i0)%k)+1)]; pb=[loop[(i0-j)%k] for j in range(((i0-i1)%k)+1)]
+        up,lo=(pa,pb) if P[pa][:,2].mean()>P[pb][:,2].mean() else (pb,pa)
+        out['eye.L' if side==1 else 'eye.R']={'upper':up,'lower':lo,'P':P}
+    return out
+lid_info={}
+if brow_look['lash-guide']>0:
+    LM=lid_margins(); lid_info={b:{'upper':len(v['upper']),'lower':len(v['lower'])} for b,v in LM.items()}
+    print('ROBIN: lid margins',lid_info)
 lash_obj=None;lash_info={}
 if brow_look['lashes']>0:
     lash_obj,lash_info=make_lashes(brow_look['lashes'])
@@ -730,9 +779,12 @@ cam.data.ortho_scale=0.13
 close_c=Vector((center.x,tip.y,tip.z+0.005))
 cam.location=close_c+Vector((0,-4,0)); cam.rotation_euler=(close_c-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_close_skin.png'); bpy.ops.render.render(write_still=True)
-if lash_obj:
+if lash_obj or brow_look['lash-guide']>0:
     eyeL=rig.matrix_world@rig.pose.bones['eye.L'].head
     ec=Vector((eyeL.x,tip.y,eyeL.z+0.002)); cam.data.ortho_scale=0.05
+    if brow_look['lash-guide']>0 and 'eye.L' in LM:
+        m=LM['eye.L']; Pm=m['P']
+        lid_info['eye_close_px']={k:[[round(300+(Pm[v][0]-ec.x)/0.05*600,1),round(300-(Pm[v][2]-ec.z)/0.05*600,1)] for v in m[k]] for k in ('upper','lower')}
     cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/'eye_close_skin.png'); bpy.ops.render.render(write_still=True)
     cam.location=ec+Vector((2.83,-2.83,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
@@ -800,4 +852,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k!='_roots'}},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k!='_roots'},'lid_margin':lid_info},indent=2))
