@@ -91,6 +91,7 @@ jobs:
       - name: Compare with the reference and save on a branch
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           pip install -q pillow
           mkdir -p "face_tune/${{ github.run_number }}"
@@ -109,10 +110,12 @@ jobs:
           (run / "labels.json").write_text(json.dumps(labels, indent=2))
           EOF
           python3 team/face_sheet.py "face_tune/${{ github.run_number }}" "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json"
+          python3 team/face_review.py "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json" "face_tune/${{ github.run_number }}" || true
           git config user.name "robin-face-tune"
           git config user.email "robin-face-tune@users.noreply.github.com"
           git checkout -b "face-runs/${{ github.run_number }}"
           git add "face_tune/${{ github.run_number }}"
           git commit -m "Face tune ${{ github.run_number }}"
           git push origin "face-runs/${{ github.run_number }}"
+          cat "face_tune/${{ github.run_number }}/review.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo "![sheet](https://github.com/${{ github.repository }}/blob/face-runs/${{ github.run_number }}/face_tune/${{ github.run_number }}/sheet.png?raw=1)" >> "$GITHUB_STEP_SUMMARY"
