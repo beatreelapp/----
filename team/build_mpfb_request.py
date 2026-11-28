@@ -406,7 +406,7 @@ def make_brows(density,shade):
     lin=lambda c:c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4
     col=[min(lin(c)*2**(-0.9*shade),1) for c in base]   # shade +1 darker, -1 lighter
     verts=[];faces=[];hcol=[];hits=0;miss=0
-    n_per=int(700*density)
+    n_per=int(1150*density)
     x0,x1=bx.min(),bx.max()
     th=np.maximum(bb-bt,0.5)
     for side in (1,-1):   # 1 = her left (image right), -1 = her right
@@ -432,14 +432,14 @@ def make_brows(density,shade):
             else: ang=math.radians(rnd.gauss(-8-22*((t-0.62)/0.38),8))
             d=Vector((math.cos(ang)*side,0,math.sin(ang))); d=(d-nor*d.dot(nor)).normalized()
             length=(rnd.uniform(4.5,7.0) if t<0.18 else rnd.uniform(6,9.5)*(1-0.35*max(0,t-0.6)))/1000
-            width=rnd.uniform(0.06,0.09)/1000
-            p=loc+nor*0.00008; segs=5; base_i=len(verts)
+            width=rnd.uniform(0.11,0.15)/1000
+            p=loc+nor*0.00005; segs=5; base_i=len(verts)
             curl=rnd.gauss(0,0.12)
             for s in range(segs+1):
                 f=s/segs; w=width*(1-0.8*f)
                 side_v=d.cross(nor).normalized()
                 verts+= [tuple(p-side_v*w/2),tuple(p+side_v*w/2)]
-                lift=math.radians(16-22*f)            # leaves the skin, then lies down on it
+                lift=math.radians(9-14*f)            # leaves the skin, then lies down on it
                 step=(d*math.cos(lift)+nor*math.sin(lift)).normalized()*length/segs
                 p=p+step
                 d=(d+side_v*curl/segs).normalized()
@@ -455,8 +455,8 @@ def make_brows(density,shade):
     if body.parent: ob.parent=body.parent; ob.matrix_parent_inverse=body.parent.matrix_world.inverted()
     mat=bpy.data.materials.new('Robin brow hair'); mat.use_nodes=True; nt=mat.node_tree
     bs=nt.nodes['Principled BSDF']; at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'
-    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.42
-    bs.inputs['Specular IOR Level'].default_value=0.45
+    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.6
+    bs.inputs['Specular IOR Level'].default_value=0.25
     ob.data.materials.append(mat)
     for poly in me.polygons: poly.use_smooth=True
     mod=ob.modifiers.new('robin_brow_follow','SURFACE_DEFORM'); mod.target=body
