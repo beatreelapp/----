@@ -771,7 +771,7 @@ def lash_inside(ob,skip_base=True):
     """Share of lash points (not the planted root ring) that are inside the skin, and the deepest one (mm)."""
     dg=bpy.context.evaluated_depsgraph_get(); e=ob.evaluated_get(dg); b=body.evaluated_get(dg); Mi=body.matrix_world.inverted()
     meta=lash_info.get('_meta',[]); idx=[]
-    for bi,cnt,*_ in meta: idx+=list(range(bi+6,bi+cnt,2))
+    for bi,cnt,*_ in meta: idx+=list(range(bi+9,bi+cnt,2))   # skip the planted root and the first step under the thicker margin
     inside=0;deep=0.0
     for i in idx:
         w=Mi@(e.matrix_world@e.data.vertices[i].co); ok,loc,nrm,_=b.closest_point_on_mesh(w)
@@ -885,8 +885,8 @@ if lash_obj:
     for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg)
     lash_info['inside_closed_before']=lash_inside(lash_obj)
     rest()
-    if brow_look['lash-fix']>0:
-        lash_info['fix_angles']=lash_close_fix(lash_obj,lash_info['_meta'])
+    if brow_look['lash-fix']!=0:
+        lash_info['fix_angles']=lash_close_fix(lash_obj,lash_info['_meta'],up_deg=30*brow_look['lash-fix'],low_deg=15*brow_look['lash-fix'])
         for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg)
         lash_info['inside_closed_after']=lash_inside(lash_obj)
         lash_info['fix_key_values']=[round(k.value,3) for k in lash_obj.data.shape_keys.key_blocks[1:]]
