@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -689,6 +689,42 @@ def thicken_lid_margins(amount):
         kb.data[i].co=ref.data[i].co+Vector(dv); moved+=1
     kb.value=1.0
     return {'moved':moved,'max_mm':round(0.8*amount,2)}
+def eyeball_centres():
+    import numpy as np
+    dg=bpy.context.evaluated_depsgraph_get(); e=eyes.evaluated_get(dg)
+    V=np.array([tuple(e.matrix_world@v.co) for v in e.data.vertices])
+    return {'eye.L':V[V[:,0]>0].mean(0),'eye.R':V[V[:,0]<0].mean(0)},V
+def blink_pose(up,low,pivot):
+    """Close the lids: upper lid bones orbicularis03, lower orbicularis04, rotated about X.
+    pivot 'head' = the bone's own head (old test); 'eye' = the eyeball centre, so the lid slides over the ball."""
+    cen,_=eyeball_centres(); inv=rig.matrix_world.inverted()
+    for sfx,bn in (('.L','eye.L'),('.R','eye.R')):
+        for name,deg in (('orbicularis03'+sfx,up),('orbicularis04'+sfx,low)):
+            pb=rig.pose.bones[name]
+            c=pb.head.copy() if pivot=='head' else inv@Vector(cen[bn])
+            pb.matrix=Matrix.Translation(c)@Matrix.Rotation(radians(deg),4,'X')@Matrix.Translation(-c)@pb.matrix
+    bpy.context.view_layer.update()
+def blink_check():
+    """Opening = share of front rays over the eye that still hit the eyeball; poke = deepest eyeball point in front of the lid skin (mm)."""
+    import numpy as np
+    dg=bpy.context.evaluated_depsgraph_get(); cen,V=eyeball_centres(); b=body.evaluated_get(dg); Mi=body.matrix_world.inverted()
+    res={}
+    for bn,c in cen.items():
+        hits=0;tot=0
+        for x in np.linspace(c[0]-0.013,c[0]+0.013,27):
+            for z in np.linspace(c[2]-0.008,c[2]+0.008,17):
+                ok,loc,n_,i_,obj,_m=bpy.context.scene.ray_cast(dg,Vector((x,c[1]-0.5,z)),Vector((0,1,0)))
+                if ok and obj in (body,eyes): tot+=1; hits+=(obj==eyes)
+        side=V[(np.sign(V[:,0])==np.sign(c[0]))&(V[:,1]<c[1]-0.004)]
+        poke=0.0
+        for v in side[::2]:
+            ok,loc,nrm,_=b.closest_point_on_mesh(Mi@Vector(v))
+            if ok:
+                d=(Mi@Vector(v))-loc
+                if d.length<0.004 and d.dot(nrm)>0: poke=max(poke,d.length*1000)
+        res[bn]={'open_pct':round(100*hits/max(tot,1),2),'poke_mm':round(poke,2)}
+    return res
+blink_info={}
 lid_info={}
 if brow_look['lash-guide']>0:
     LM=lid_margins(); lid_info={b:{'upper':len(v['upper']),'lower':len(v['lower'])} for b,v in LM.items()}
@@ -819,6 +855,27 @@ if lash_obj or brow_look['lash-guide']>0:
     scene.render.filepath=str(out/'eye_close_skin.png'); bpy.ops.render.render(write_still=True)
     cam.location=ec+Vector((2.83,-2.83,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/'eye_34_skin.png'); bpy.ops.render.render(write_still=True)
+    if brow_look['blink-search']>0:
+        table=[]
+        for pivot in ('head','eye'):
+            for up in (30,35,40,45,50):
+                for low in (-6,-10,-14):
+                    rest(); blink_pose(up,low,pivot); r=blink_check()
+                    table.append({'pivot':pivot,'up':up,'low':low,'open':max(v['open_pct'] for v in r.values()),'poke':max(v['poke_mm'] for v in r.values())})
+        rest(); blink_info['open_rest']=blink_check()
+        closed=[t for t in table if t['open']<=0.5] or sorted(table,key=lambda t:t['open'])[:3]
+        best=min(closed,key=lambda t:(t['poke'],t['up']))
+        blink_info['table']=table; blink_info['best']=best; print('ROBIN: blink best',best)
+        old_t=[t for t in table if t['pivot']=='head' and t['up']==35 and t['low']==-10][0]; blink_info['old_test']=old_t
+        for tag,t in (('old',old_t),('best',best)):
+            rest(); blink_pose(t['up'],t['low'],t['pivot'])
+            cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+            scene.render.filepath=str(out/('eye_blink_%s.png'%tag)); bpy.ops.render.render(write_still=True)
+            cam.location=ec+Vector((2.83,-2.83,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+            scene.render.filepath=str(out/('eye_blink34_%s.png'%tag)); bpy.ops.render.render(write_still=True)
+            cam.location=ec+Vector((-4,0,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+            scene.render.filepath=str(out/('eye_blinkside_%s.png'%tag)); bpy.ops.render.render(write_still=True)
+        rest()
     for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg)
     cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/'eye_blink_skin.png'); bpy.ops.render.render(write_still=True); rest()
@@ -882,4 +939,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k!='_roots'},'lid_margin':lid_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k!='_roots'},'lid_margin':lid_info,'blink':blink_info},indent=2))
