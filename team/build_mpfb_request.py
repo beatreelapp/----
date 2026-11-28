@@ -60,7 +60,7 @@ HumanService.set_character_skin(str(skin),body,skin_type='ENHANCED_SSS')
 if not body.material_slots or not body.material_slots[0].material: raise RuntimeError('Skin material was not applied')
 skin_mat = body.material_slots[0].material
 n_tex = 0
-WARM=(1.0, 0.74, 0.58, 1.0)
+WARM=(0.86, 0.59, 0.48, 1.0)
 def warm_tree(tree, seen):
     global n_tex
     if tree is None or tree in seen: return
@@ -71,7 +71,7 @@ def warm_tree(tree, seen):
             out_col = n.outputs['Color']
             targets = [l.to_socket for l in tree.links if l.from_socket == out_col]
             mix = tree.nodes.new('ShaderNodeMixRGB'); mix.blend_type = 'MULTIPLY'
-            mix.inputs['Fac'].default_value = 0.6; mix.inputs['Color2'].default_value = WARM
+            mix.inputs['Fac'].default_value = 1.0; mix.inputs['Color2'].default_value = WARM
             tree.links.new(out_col, mix.inputs['Color1'])
             for tgt in targets: tree.links.new(mix.outputs['Color'], tgt)
             print('ROBIN: warm tint on', n.image.name)
