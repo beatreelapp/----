@@ -60,6 +60,9 @@ def face_target(name,value):
 DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4, 'torso-scale-depth': 0.1, 'stomach-pregnant': 0.1}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
+# Skin look controls (0..1): skin-tone switches to the measured reference tone #D6A590, skin-gloss adds sheen, skin-freckles adds freckles.
+skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','skin-freckles')}
+if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
@@ -209,6 +212,10 @@ if not body.material_slots or not body.material_slots[0].material: raise Runtime
 skin_mat = body.material_slots[0].material
 n_tex = 0
 WARM=(0.86, 0.59, 0.48, 1.0)
+if skin_look['skin-tone']:
+    # Measured: lit belly #D8B1A4 vs reference #D6A590; correct in linear space (ratio**2.2), mostly less blue.
+    t=skin_look['skin-tone']; target=(0.841,0.506,0.360)
+    WARM=tuple(WARM[i]+(target[i]-WARM[i])*t for i in range(3))+(1.0,)
 def warm_tree(tree, seen):
     global n_tex
     if tree is None or tree in seen: return
@@ -227,6 +234,57 @@ def warm_tree(tree, seen):
 if skin_mat and skin_mat.use_nodes: warm_tree(skin_mat.node_tree, set())
 if not n_tex: raise RuntimeError('Warm tint found no skin colour texture')
 print(f'ROBIN: warm tint applied to {n_tex} textures')
+def skin_extras():
+    nt_all=[]
+    def walk(tree,seen):
+        if tree is None or tree in seen: return
+        seen.add(tree); nt_all.append(tree)
+        for n in tree.nodes:
+            if n.type=='GROUP': walk(n.node_tree,seen)
+    walk(skin_mat.node_tree,set())
+    g=skin_look['skin-gloss']; changed=[]
+    if g:
+        for tree in nt_all:
+            for n in tree.nodes:
+                if n.type!='BSDF_PRINCIPLED': continue
+                r=n.inputs.get('Roughness')
+                if r is not None:
+                    if r.is_linked:
+                        m=tree.nodes.new('ShaderNodeMath'); m.operation='MULTIPLY'; m.inputs[1].default_value=1-0.45*g
+                        tree.links.new(r.links[0].from_socket,m.inputs[0]); tree.links.new(m.outputs[0],r)
+                    else: r.default_value=r.default_value*(1-0.45*g)
+                for name,val in (('Coat Weight',0.18*g),('Coat Roughness',0.35)):
+                    if n.inputs.get(name) is not None and not n.inputs[name].is_linked: n.inputs[name].default_value=val
+                changed.append(n.name)
+    f=skin_look['skin-freckles']
+    if f:
+        # Freckles on the head and shoulders, driven by Generated coordinates (undeformed mesh), so they stay on the skin when she moves.
+        for tree in nt_all:
+            mixes=[n for n in tree.nodes if n.type=='MIX_RGB' and n.blend_type=='MULTIPLY' and tuple(round(c,2) for c in n.inputs['Color2'].default_value[:3])==tuple(round(c,2) for c in WARM[:3])]
+            for mix in mixes:
+                outs=[l.to_socket for l in tree.links if l.from_socket==mix.outputs['Color']]
+                tc=tree.nodes.new('ShaderNodeTexCoord')
+                vor=tree.nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value=350; vor.feature='F1'
+                tree.links.new(tc.outputs['Generated'],vor.inputs['Vector'])
+                dots=tree.nodes.new('ShaderNodeMapRange'); dots.inputs['From Min'].default_value=0.0; dots.inputs['From Max'].default_value=0.22
+                dots.inputs['To Min'].default_value=1.0; dots.inputs['To Max'].default_value=0.0; dots.clamp=True
+                tree.links.new(vor.outputs['Distance'],dots.inputs['Value'])
+                noi=tree.nodes.new('ShaderNodeTexNoise'); noi.inputs['Scale'].default_value=60
+                tree.links.new(tc.outputs['Generated'],noi.inputs['Vector'])
+                dens=tree.nodes.new('ShaderNodeMapRange'); dens.inputs['From Min'].default_value=0.45; dens.inputs['From Max'].default_value=0.7; dens.clamp=True
+                tree.links.new(noi.outputs['Fac'],dens.inputs['Value'])
+                sep=tree.nodes.new('ShaderNodeSeparateXYZ'); tree.links.new(tc.outputs['Generated'],sep.inputs[0])
+                high=tree.nodes.new('ShaderNodeMapRange'); high.inputs['From Min'].default_value=0.80; high.inputs['From Max'].default_value=0.86; high.clamp=True
+                tree.links.new(sep.outputs['Z'],high.inputs['Value'])
+                m1=tree.nodes.new('ShaderNodeMath'); m1.operation='MULTIPLY'; tree.links.new(dots.outputs['Result'],m1.inputs[0]); tree.links.new(dens.outputs['Result'],m1.inputs[1])
+                m2=tree.nodes.new('ShaderNodeMath'); m2.operation='MULTIPLY'; tree.links.new(m1.outputs[0],m2.inputs[0]); tree.links.new(high.outputs['Result'],m2.inputs[1])
+                m3=tree.nodes.new('ShaderNodeMath'); m3.operation='MULTIPLY'; m3.inputs[1].default_value=0.55*f; tree.links.new(m2.outputs[0],m3.inputs[0])
+                fr=tree.nodes.new('ShaderNodeMixRGB'); fr.blend_type='MIX'; fr.inputs['Color2'].default_value=(0.50,0.22,0.12,1.0)
+                tree.links.new(m3.outputs[0],fr.inputs['Fac']); tree.links.new(mix.outputs['Color'],fr.inputs['Color1'])
+                for o in outs: tree.links.new(fr.outputs['Color'],o)
+                changed.append('freckles')
+    return changed
+if any(skin_look.values()): print('ROBIN: skin look',skin_look,skin_extras() if skin_mat else 'no skin material')
 print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
