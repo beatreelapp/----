@@ -1,0 +1,30 @@
+{
+  "closest": "4",
+  "differences": [
+    "عرض الرقبة الزائد",
+    "بروز عظام الوجنتين",
+    "تحديد خط الفك"
+  ],
+  "explanation": "الصف الرابع هو الأكثر دقة في محاكاة الملامح الجانبية، لكن النموذج لا يزال يعاني من عرض مفرط في الرقبة ونقص في تحديد الوجنتين مقارنة بالمرجع الأصلي.",
+  "values": {
+    "neck-scale-horiz": -0.2,
+    "cheek-bones": 0.2,
+    "chin-prominent": 0.1,
+    "nose-scale-vert": -0.1
+  },
+  "reasons": {
+    "neck-scale-horiz": "تقليل عرض الرقبة ليناسب المظهر النحيف للمرجع",
+    "cheek-bones": "زيادة بروز الوجنتين لتعريف الوجه بشكل أوضح",
+    "chin-prominent": "تحسين بروز الذقن ليتطابق مع الخط الأحمر في الجانب",
+    "nose-scale-vert": "تقصير طول الأنف بشكل طفيف للتوازن"
+  },
+  "confidence": "medium",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "neck-scale-horiz": -0.2,
+    "cheek-bones": 0.2,
+    "chin-prominent": 0.1,
+    "nose-scale-vert": -0.1
+  },
+  "values_rejected": {}
+}
