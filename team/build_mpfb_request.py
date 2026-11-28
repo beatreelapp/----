@@ -130,10 +130,12 @@ def head_fit(strength,mode='head'):
     lat.points_u,lat.points_v,lat.points_w=(5,7,12) if mode=='head' else (5,9,22)
     for ax in ('u','v','w'): setattr(lat,'interpolation_type_'+ax,'KEY_BSPLINE')
     lob=bpy.data.objects.new('robin_head_fit_lattice',lat); bpy.context.scene.collection.objects.link(lob)
-    lob.location=ctr.tolist(); lob.scale=size.tolist()
+    pco=np.array([p.co for p in lat.points]); pmin=pco.min(0); pmax=pco.max(0); prange=np.where(pmax-pmin>1e-6,pmax-pmin,1.0); pmid=(pmax+pmin)/2
+    unit=size/prange   # metres per lattice unit, from the points' real extents
+    lob.location=(ctr-pmid*unit).tolist(); lob.scale=unit.tolist()
     moves=[]
     for pt in lat.points:
-        c=np.array(pt.co); pw=ctr+c*size; zz=pw[2]
+        c=np.array(pt.co); pw=ctr+(c-pmid)*unit; zz=pw[2]
         f=I(zz,fy0); bk=I(zz,by0); hw=max(I(zz,hw0),1e-3); cx=I(zz,cx0)
         t=min(max((pw[1]-f)/max(bk-f,1e-3),0),1)
         if mode=='chin':
@@ -148,8 +150,7 @@ def head_fit(strength,mode='head'):
         L=np.linalg.norm(d); cap=0.03 if mode=='head' else 0.045
         if L>cap: d*=cap/L
         moves.append(L)
-        if mode=='chin' and len(moves)%40==1: print('ROBIN: dbg',round(zz-eye[2],3),round(z_low-eye[2],3),round(top-eye[2],3),'t',round(t,2),'dback',round(I(zz,dback),4),'dfront',round(I(zz,dfront),4),'d',d)
-        pt.co_deform=(c+d/size).tolist()
+        pt.co_deform=(c+d/unit).tolist()
     print('ROBIN: fit',mode,'lattice max move cm',round(max(moves)*100,2),'targets', int(np.sum(~np.isnan(dback))),int(np.sum(~np.isnan(dfront))))
     shown={m.name:m.show_viewport for m in body.modifiers}
     for m in body.modifiers: m.show_viewport=False
