@@ -217,9 +217,11 @@ def face_ratios():
         k=int((tipp.z-p.z)/0.002)
         if k>=0: bins[k]=min(bins.get(k,9),p.y)
     chin=None
-    for k in range(15,90):
-        if k in bins and k+1 in bins and bins[k+1]-bins[k]>0.003:
-            chin=tipp.z-(k+1)*0.002; break
+    # Chin bottom: the front contour turns back towards the neck and stays back (unlike the fold under the lip).
+    for k in range(15,110):
+        nxt=[bins[j] for j in range(k+1,k+9) if j in bins]
+        if k in bins and len(nxt)>=6 and min(nxt)-bins[k]>0.008:
+            chin=tipp.z-k*0.002; break
     if chin is None: return {'error':'chin not found'}
     H=ez-chin
     band=lambda z0,z1:[p for p in head if z0<=p.z<=z1]
