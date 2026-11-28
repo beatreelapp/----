@@ -821,6 +821,38 @@ def body_world(keys_on=None):
         a=np.empty(n*3); kb.data.foreach_get('co',a); r=np.empty(n*3); kb.relative_key.data.foreach_get('co',r)
         mix+=(a-r).reshape(n,3)*val
     M=np.array(body.matrix_world); return mix@M[:3,:3].T+M[:3,3]
+def fit_closure(keys):
+    """Make the closed upper lid land exactly on Robin's lower lid (the MakeHuman closure was sculpted for the
+    default face). Per eye: measure where the closed upper margin stops vs the lower margin, then add the
+    missing move to the closure key, spread smoothly over the upper lid only."""
+    import numpy as np
+    LMm=lid_margins(); me=body.data; Mi=np.array(body.matrix_world.inverted().to_3x3())
+    out={}
+    for sfx,bn in (('L','eye.L'),('R','eye.R')):
+        if bn not in LMm: continue
+        kb=keys[sfx]; others={k.name:0.0 for k in keys.values()}
+        P0=body_world(others); P1=body_world(dict(others,**{kb.name:1.0}))
+        up=LMm[bn]['upper'][1:-1]; low=LMm[bn]['lower']
+        L=P0[low]                                    # lower margin does not move
+        seg=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L[:,[0]],axis=0),axis=1))]
+        def lower_at(x):
+            o=np.argsort(L[:,0]); return np.array([np.interp(x,L[o,0],L[o,j]) for j in range(3)])
+        deltas={}; gaps=[]
+        for v in up:
+            tgt=lower_at(P1[v][0])+np.array([0,-0.0002,0.0003])   # rest just on top of and a hair in front of the lower margin
+            d=tgt-P1[v]; deltas[v]=d; gaps.append(np.linalg.norm(d)*1000)
+        moved=np.linalg.norm(P1-P0,axis=1)>0.0005           # only skin the closure key moves (upper lid)
+        U=np.array(up); D=np.array([deltas[v] for v in up]); changed=0
+        for i in np.nonzero(moved)[0]:
+            dist=np.linalg.norm(P1[U]-P1[i],axis=1); j=int(np.argmin(dist))
+            w=np.exp(-(dist[j]/0.004)**2)
+            if w<0.01: continue
+            kb.data[i].co=kb.data[i].co+Vector(Mi@(D[j]*w)); changed+=1
+        P2=body_world(dict(others,**{kb.name:1.0}))
+        after=[np.linalg.norm(lower_at(P2[v][0])-P2[v])*1000 for v in up]
+        out[sfx]={'gap_before_mm':[round(float(np.mean(gaps)),2),round(float(np.max(gaps)),2)],'gap_after_mm':[round(float(np.mean(after)),2),round(float(np.max(after)),2)],'verts':changed}
+    bpy.context.view_layer.update()
+    return out
 def blink_shapes():
     """Sculpted MakeHuman eye-closure targets as Robin's blink shape keys (value 0 = open, 1 = closed),
     lash shape keys that follow the lid under each lash (rigid fit of the lid patch), and an automatic
@@ -831,6 +863,7 @@ def blink_shapes():
     for sfx,f in (('L','eye-left-closure'),('R','eye-right-closure')):
         kb=TargetService.load_target(body,str(src/(f+'.target.gz')),weight=0.0); kb.name='robin_blink_'+sfx; kb.value=0.0; keys[sfx]=kb
     info={'body_keys':[k.name for k in keys.values()]}
+    info['fit']=fit_closure(keys)
     if not lash_obj: return keys,info
     me=body.data; nbr={}
     for e in me.edges:
