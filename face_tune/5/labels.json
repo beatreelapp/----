@@ -1,0 +1,6 @@
+{
+  "E": "head-age=0.25, chin-height=0.15, chin-prominent=0.2, mouth-upperlip-volume=0.2, mouth-lowerlip-volume=0.25, eye-height2=-0.15, eye-corner2=0.15, cheek-bones=0.2, chin-width=-0.1",
+  "F": "head-age=0.45, chin-height=0.3, chin-prominent=0.35, mouth-upperlip-volume=0.3, mouth-lowerlip-volume=0.4, eye-height2=-0.25, eye-corner2=0.25, cheek-bones=0.35, chin-width=-0.15",
+  "G": "head-age=0.6, chin-height=0.4, chin-prominent=0.45, mouth-upperlip-volume=0.35, mouth-lowerlip-volume=0.45, eye-height2=-0.3, eye-corner2=0.3, cheek-bones=0.45, chin-width=-0.2, head-oval=0.3",
+  "H": "head-age=0.45, chin-height=0.3, chin-prominent=0.35, mouth-upperlip-volume=0.3, mouth-lowerlip-volume=0.4, eye-height2=-0.25, eye-corner2=0.25, cheek-bones=0.35, chin-width=-0.15, head-scale-vert=0.15, head-scale-horiz=-0.1"
+}
