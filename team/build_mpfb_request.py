@@ -555,17 +555,22 @@ def make_lashes(amount):
                 if upper and k%4==0: clump_dir=d+np.array([rnd.gauss(0,0.08) for _ in range(3)])
                 if upper and clump_dir is not None: d=d*0.6+clump_dir*0.4
                 d=d/np.linalg.norm(d)
-                width=rnd.uniform(0.07,0.1)/1000; segs=6; bi=len(verts); p=root.copy()
+                width=rnd.uniform(0.08,0.11)/1000; segs=6; bi=len(verts); p=root.copy()
+                # Each lash is a thin 3-sided tube (looks the same from every angle; flat ribbons turned white at grazing view)
+                ref_v=ax if abs(np.dot(ax,d))<0.9 else np.array([0,0,1.0])
                 for sg in range(segs+1):
-                    f=sg/segs; w=width*(1-0.85*f)
-                    side_v=np.cross(d,out_n); nv=np.linalg.norm(side_v); side_v=side_v/nv if nv>1e-6 else ax
-                    verts+=[tuple(p-side_v*w/2),tuple(p+side_v*w/2)]
+                    f=sg/segs; r=width/2*(1-0.85*f)
+                    u=np.cross(d,ref_v); u/=np.linalg.norm(u); v2=np.cross(d,u)
+                    for kk in range(3):
+                        an=2*math.pi*kk/3; verts.append(tuple(p+(u*math.cos(an)+v2*math.sin(an))*r))
                     curl=(0.30 if upper else 0.12)
                     d=d+vert*curl/segs*2; d/=np.linalg.norm(d); p=p+d*Lm/segs
-                for sg in range(segs): a=bi+2*sg; faces.append((a,a+1,a+3,a+2))
+                for sg in range(segs):
+                    for kk in range(3):
+                        a0=bi+3*sg+kk; a1=bi+3*sg+(kk+1)%3; faces.append((a0,a1,a1+3,a0+3))
                 c=up_col if upper else lo_col; vary=rnd.uniform(0.85,1.15)
-                cols+=[tuple(min(x*vary,1) for x in c)+(1.0,)]*(2*(segs+1))
-                weights.append((wv,2*(segs+1))); roots.append(bi); made+=1
+                cols+=[tuple(min(x*vary,1) for x in c)+(1.0,)]*(3*(segs+1))
+                weights.append((wv,3*(segs+1))); roots.append(bi); made+=1
             info[bone+('_up' if upper else '_low')]=made
     if not faces: return None,info
     lm=bpy.data.meshes.new('Robin lashes'); lm.from_pydata(verts,[],faces); lm.update()
@@ -583,7 +588,7 @@ def make_lashes(amount):
     am=ob.modifiers.new('robin_lash_rig','ARMATURE'); am.object=rig
     mat=bpy.data.materials.new('Robin lash hair'); mat.use_nodes=True; nt=mat.node_tree
     bs=nt.nodes['Principled BSDF']; at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'
-    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.45; bs.inputs['Specular IOR Level'].default_value=0.35
+    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.55; bs.inputs['Specular IOR Level'].default_value=0.2
     lm.materials.append(mat)
     info['groups']=len(ob.vertex_groups); info['_roots']=roots
     return ob,info
