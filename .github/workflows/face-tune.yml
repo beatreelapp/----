@@ -107,7 +107,7 @@ jobs:
               src = pathlib.Path("variants") / ("variant-" + item["name"])
               dst = run / item["name"]
               dst.mkdir(parents=True, exist_ok=True)
-              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "face_brow_pose.png", "eye_close_skin.png", "eye_34_skin.png", "eye_blink_skin.png", "face_blink.png", "eye_blink_old.png", "eye_blink_best.png", "eye_blink34_old.png", "eye_blink34_best.png", "eye_blinkside_old.png", "eye_blinkside_best.png", "robin_makeup.png", "front.png", "side.png", "front_skin.png", "metrics.json", "face.json"):
+              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "face_brow_pose.png", "eye_close_skin.png", "eye_34_skin.png", "eye_blink_skin.png", "eye_blink34_skin.png", "eye_blinkside_skin.png", "eye_halfblink_skin.png", "face_blink.png", "eye_blink_old.png", "eye_blink_best.png", "eye_blink34_old.png", "eye_blink34_best.png", "eye_blinkside_old.png", "eye_blinkside_best.png", "robin_makeup.png", "front.png", "side.png", "front_skin.png", "metrics.json", "face.json"):
                   if (src / f).is_file():
                       shutil.copy(src / f, dst / f)
               labels[item["name"]] = ", ".join(f"{k}={v}" for k, v in json.loads(item["face"]).items())
