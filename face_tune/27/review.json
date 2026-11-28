@@ -1,0 +1,27 @@
+{
+  "closest": "D",
+  "differences": [
+    "عظام الخدين أقل بروزاً مقارنة بالمرجع",
+    "موقع العينين يتطلب رفعاً طفيفاً",
+    "عرض قاعدة الأنف أعرض قليلاً من المرجع"
+  ],
+  "explanation": "النموذج D يقترب من المرجع العام، ولكن هناك حاجة لتعديلات خفيفة على عظام الخدين والعينين والأنف لمطابقة الشكل المطلوب.",
+  "values": {
+    "cheek-bones": 0.2,
+    "eye-trans-up": 0.1,
+    "nose-width1": -0.15
+  },
+  "reasons": {
+    "cheek-bones": "لزيادة تحديد الخدين",
+    "eye-trans-up": "لضبط ارتفاع العينين",
+    "nose-width1": "لتضييق قاعدة الأنف"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "cheek-bones": 0.2,
+    "eye-trans-up": 0.1,
+    "nose-width1": -0.15
+  },
+  "values_rejected": {}
+}
