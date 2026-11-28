@@ -453,6 +453,11 @@ def answer():
         result, used_gemini_for_groq = {"text": "", "actions": picture_views}, False
     else:
         result, used_gemini_for_groq = plan_request(instruction, parts)
+        # The user's rule: Blender runs only when asked. A model may not start Blender on its own
+        # (for example after a greeting); without an execution word the reply is talk only.
+        if modeling and result.get("actions") and not EXECUTION_INTENT.search(request_text):
+            result = {**result, "actions": [], "text": "رأي فقط:\n" + str(result.get("text") or "")}
+            result.pop("shape_key", None)
     source_notice = ""
     if modeling and "inspect_controls" in result.get("actions", []):
         if not source:
@@ -485,6 +490,11 @@ def answer():
     elif request["worker"] != "groq" and result.get("_fallback_model") == "gemini-3.1-flash-lite":
         text = "استُخدم Gemini 3.1 Flash-Lite لتعذّر الاتصال بالنموذج المختار.\n\n" + text
     return source_notice + text, files
+
+EXECUTION_INTENT = re.compile(
+    r"نفذ|نفّذ|طبق|طبّق|عدل|عدّل|غير|غيّر|اجعل|كبّر|كبر|صغّر|صغر|ابن|أنشئ|انشئ|صور|صوّر|ارسم|ارني|أرني|اعرض|معاين|زاوي|أمام|امام|جانب|خلف|نسخ|افحص|اكتشف|حرك|حرّك|"
+    r"\b(render|build|apply|change|make|show|preview|front|side|back|inspect|copy|edit|adjust|increase|decrease)\b",
+    re.I)
 
 def approved_checkpoint():
     latest = None
