@@ -176,6 +176,13 @@ for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),
     cam.location=face_c+Vector(direction)*4
     cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
+head_pts=[p for p in pts if p.z>head_lo+0.3*(hi.z-head_lo)]
+tip=min(head_pts,key=lambda p:p.y)
+nose_c=Vector((center.x,tip.y+0.035,tip.z+0.005))
+cam.data.ortho_scale=0.13
+cam.location=nose_c+Vector((-4,0,0)); cam.rotation_euler=(nose_c-cam.location).to_track_quat('-Z','Y').to_euler()
+scene.render.filepath=str(out/'face_nose_side_skin.png'); bpy.ops.render.render(write_still=True)
+cam.data.ortho_scale=(hi.z-head_lo)*1.1
 
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
