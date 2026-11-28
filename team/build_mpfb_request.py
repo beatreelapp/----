@@ -178,7 +178,15 @@ head_box=[p for p in pts if p.z>head_lo]
 hy0,hy1=min(p.y for p in head_box),max(p.y for p in head_box)
 face_c=Vector((center.x,(hy0+hy1)/2,(hi.z+head_lo)/2))
 cam.data.ortho_scale=max(hi.z-head_lo,hy1-hy0)*1.15
-key.location=face_c+Vector((-1.6,-1.6,0.6)); key.rotation_euler=(face_c-key.location).to_track_quat('-Z','Y').to_euler()
+# Studio light for judging shape: dim ambient, key from above-front-left (shadow under the jaw),
+# soft fill from the right, rim from behind to separate jaw and neck.
+bg.inputs[1].default_value=0.12
+key.location=face_c+Vector((-1.3,-1.6,1.5)); key.rotation_euler=(face_c-key.location).to_track_quat('-Z','Y').to_euler()
+key.data.energy=420; key.data.size=1.2
+bpy.ops.object.light_add(type='AREA',location=face_c+Vector((1.8,-1.4,0.2))); fill=bpy.context.object
+fill.data.energy=90; fill.data.size=2.0; fill.rotation_euler=(face_c-fill.location).to_track_quat('-Z','Y').to_euler()
+bpy.ops.object.light_add(type='AREA',location=face_c+Vector((0.9,1.8,0.9))); rim=bpy.context.object
+rim.data.energy=260; rim.data.size=0.8; rim.rotation_euler=(face_c-rim.location).to_track_quat('-Z','Y').to_euler()
 for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0))):
     cam.location=face_c+Vector(direction)*4
     cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
