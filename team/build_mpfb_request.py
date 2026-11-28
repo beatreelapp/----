@@ -235,10 +235,11 @@ def face_ratios():
     skull_w=max(width(band(ez+f*H,ez+f*H+0.004)) for f in (0.3,0.36,0.42,0.48,0.54,0.6))
     cheek_w=width([p for p in band(ez-0.18*H,ez-0.14*H) if p.y<ey+0.035])
     mouth_w=width(band(ez-0.65*H,ez-0.61*H))
+    neck_w=width(band(chin-0.25*H,chin-0.21*H))
     r=lambda v:round(v/H,3)
     return {'H_cm':round(H*100,2),'top_to_eye':r(top-ez),'skull_length':r(skull_len),'skull_width':r(skull_w),
-            'cheek_width':r(cheek_w),'mouth_level_width':r(mouth_w),
-            'reference':{'top_to_eye':1.04,'skull_length':2.01,'skull_width':1.33,'cheek_width':1.17,'mouth_level_width':1.10}}
+            'cheek_width':r(cheek_w),'mouth_level_width':r(mouth_w),'neck_width':r(neck_w),
+            'reference':{'top_to_eye':1.04,'skull_length':2.01,'skull_width':1.33,'cheek_width':1.17,'mouth_level_width':1.10,'neck_width':0.85}}
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
