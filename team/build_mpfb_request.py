@@ -222,7 +222,8 @@ def face_ratios():
         nxt=[bins[j] for j in range(k+1,k+9) if j in bins]
         if k in bins and len(nxt)>=6 and min(nxt)-bins[k]>0.008:
             chin=tipp.z-k*0.002; break
-    if chin is None: return {'error':'chin not found'}
+    profile=[[k*0.2,round((bins[k]-tipp.y)*100,2)] for k in range(0,140) if k in bins]
+    if chin is None: return {'error':'chin not found','profile_mm_cm':profile,'mid_count':len(mid)}
     H=ez-chin
     band=lambda z0,z1:[p for p in head if z0<=p.z<=z1]
     width=lambda ps:(max(p.x for p in ps)-min(p.x for p in ps)) if ps else 0
