@@ -1,0 +1,39 @@
+{
+  "closest": "1",
+  "differences": [
+    "عرض زاوية الفك",
+    "بروز طرف الأنف",
+    "عرض الرقبة"
+  ],
+  "explanation": "النموذج الحالي يظهر فكاً أعرض قليلاً عند الزوايا مقارنة بالمرجع، كما أن الرقبة تبدو أكثر سمكاً في العرض الأمامي. المرجع يمتلك ملامح أكثر حدة ونحافة، خاصة في منطقة الذقن والأنف.",
+  "values": {
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.15,
+    "nose-point-width": -0.1,
+    "mouth-cupidsbow": 0.2,
+    "eye-corner1": 0.1,
+    "head-oval": 0.1,
+    "chin-prominent": 0.1
+  },
+  "reasons": {
+    "chin-width": "لتقليل عرض الفك السفلي ليطابق المرجع في العرض الأمامي",
+    "neck-scale-horiz": "لجعل الرقبة أكثر نحافة ورشاقة كما في المرجع",
+    "nose-point-width": "لجعل طرف الأنف أكثر تحديداً ونحافة",
+    "mouth-cupidsbow": "لإبراز شكل الشفة العلوية بشكل أوضح",
+    "eye-corner1": "لرفع زاوية العين الخارجية قليلاً لمحاكاة نظرة المرجع",
+    "head-oval": "لإعطاء الوجه شكلاً بيضاوياً أكثر نحافة",
+    "chin-prominent": "لتحسين بروز الذقن في المظهر الجانبي"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.15,
+    "nose-point-width": -0.1,
+    "mouth-cupidsbow": 0.2,
+    "eye-corner1": 0.1,
+    "head-oval": 0.1,
+    "chin-prominent": 0.1
+  },
+  "values_rejected": {}
+}
