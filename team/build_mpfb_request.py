@@ -214,7 +214,7 @@ n_tex = 0
 WARM=(0.86, 0.59, 0.48, 1.0)
 if skin_look['skin-tone']:
     # Measured: lit belly #D8B1A4 vs reference #D6A590; correct in linear space (ratio**2.2), mostly less blue.
-    t=skin_look['skin-tone']; target=(0.841,0.506,0.360)
+    t=skin_look['skin-tone']; target=(0.816,0.461,0.302)
     WARM=tuple(WARM[i]+(target[i]-WARM[i])*t for i in range(3))+(1.0,)
 def warm_tree(tree, seen):
     global n_tex
@@ -264,21 +264,24 @@ def skin_extras():
             for mix in mixes:
                 outs=[l.to_socket for l in tree.links if l.from_socket==mix.outputs['Color']]
                 tc=tree.nodes.new('ShaderNodeTexCoord')
-                vor=tree.nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value=350; vor.feature='F1'
-                tree.links.new(tc.outputs['Generated'],vor.inputs['Vector'])
-                dots=tree.nodes.new('ShaderNodeMapRange'); dots.inputs['From Min'].default_value=0.0; dots.inputs['From Max'].default_value=0.22
+                # Generated coordinates are 0..1 per axis; scale them back to metres so freckles are round.
+                mp=tree.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value=tuple(body.dimensions)
+                tree.links.new(tc.outputs['Generated'],mp.inputs['Vector'])
+                vor=tree.nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value=220; vor.feature='F1'
+                tree.links.new(mp.outputs['Vector'],vor.inputs['Vector'])
+                dots=tree.nodes.new('ShaderNodeMapRange'); dots.inputs['From Min'].default_value=0.0; dots.inputs['From Max'].default_value=0.32
                 dots.inputs['To Min'].default_value=1.0; dots.inputs['To Max'].default_value=0.0; dots.clamp=True
                 tree.links.new(vor.outputs['Distance'],dots.inputs['Value'])
                 noi=tree.nodes.new('ShaderNodeTexNoise'); noi.inputs['Scale'].default_value=60
-                tree.links.new(tc.outputs['Generated'],noi.inputs['Vector'])
-                dens=tree.nodes.new('ShaderNodeMapRange'); dens.inputs['From Min'].default_value=0.45; dens.inputs['From Max'].default_value=0.7; dens.clamp=True
+                tree.links.new(mp.outputs['Vector'],noi.inputs['Vector']); noi.inputs['Scale'].default_value=25
+                dens=tree.nodes.new('ShaderNodeMapRange'); dens.inputs['From Min'].default_value=0.4; dens.inputs['From Max'].default_value=0.62; dens.clamp=True
                 tree.links.new(noi.outputs['Fac'],dens.inputs['Value'])
                 sep=tree.nodes.new('ShaderNodeSeparateXYZ'); tree.links.new(tc.outputs['Generated'],sep.inputs[0])
                 high=tree.nodes.new('ShaderNodeMapRange'); high.inputs['From Min'].default_value=0.80; high.inputs['From Max'].default_value=0.86; high.clamp=True
                 tree.links.new(sep.outputs['Z'],high.inputs['Value'])
                 m1=tree.nodes.new('ShaderNodeMath'); m1.operation='MULTIPLY'; tree.links.new(dots.outputs['Result'],m1.inputs[0]); tree.links.new(dens.outputs['Result'],m1.inputs[1])
                 m2=tree.nodes.new('ShaderNodeMath'); m2.operation='MULTIPLY'; tree.links.new(m1.outputs[0],m2.inputs[0]); tree.links.new(high.outputs['Result'],m2.inputs[1])
-                m3=tree.nodes.new('ShaderNodeMath'); m3.operation='MULTIPLY'; m3.inputs[1].default_value=0.55*f; tree.links.new(m2.outputs[0],m3.inputs[0])
+                m3=tree.nodes.new('ShaderNodeMath'); m3.operation='MULTIPLY'; m3.inputs[1].default_value=0.8*f; tree.links.new(m2.outputs[0],m3.inputs[0])
                 fr=tree.nodes.new('ShaderNodeMixRGB'); fr.blend_type='MIX'; fr.inputs['Color2'].default_value=(0.50,0.22,0.12,1.0)
                 tree.links.new(m3.outputs[0],fr.inputs['Fac']); tree.links.new(mix.outputs['Color'],fr.inputs['Color1'])
                 for o in outs: tree.links.new(fr.outputs['Color'],o)
@@ -375,6 +378,10 @@ nose_c=Vector((center.x,tip.y,tip.z+0.01))
 cam.data.ortho_scale=0.16
 cam.location=nose_c+Vector((-4,0,0)); cam.rotation_euler=(nose_c-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_nose_side_skin.png'); bpy.ops.render.render(write_still=True)
+cam.data.ortho_scale=0.13
+close_c=Vector((center.x,tip.y,tip.z+0.005))
+cam.location=close_c+Vector((0,-4,0)); cam.rotation_euler=(close_c-cam.location).to_track_quat('-Z','Y').to_euler()
+scene.render.filepath=str(out/'face_close_skin.png'); bpy.ops.render.render(write_still=True)
 cam.data.ortho_scale=(hi.z-head_lo)*1.1
 
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
