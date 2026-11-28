@@ -58,6 +58,27 @@ if not skins: raise RuntimeError('No skins in the system assets pack')
 skin=sorted(skins,key=skin_rank)[0]
 HumanService.set_character_skin(str(skin),body,skin_type='ENHANCED_SSS')
 if not body.material_slots or not body.material_slots[0].material: raise RuntimeError('Skin material was not applied')
+skin_mat = body.material_slots[0].material
+n_tex = 0
+WARM=(1.0, 0.74, 0.58, 1.0)
+def warm_tree(tree, seen):
+    global n_tex
+    if tree is None or tree in seen: return
+    seen.add(tree)
+    for n in list(tree.nodes):
+        if n.type == 'GROUP': warm_tree(n.node_tree, seen)
+        elif n.type == 'TEX_IMAGE' and n.image and n.image.colorspace_settings.name == 'sRGB' and not any(k in n.image.name.lower() for k in ('normal','bump','rough','spec','nrm')):
+            out_col = n.outputs['Color']
+            targets = [l.to_socket for l in tree.links if l.from_socket == out_col]
+            mix = tree.nodes.new('ShaderNodeMixRGB'); mix.blend_type = 'MULTIPLY'
+            mix.inputs['Fac'].default_value = 0.6; mix.inputs['Color2'].default_value = WARM
+            tree.links.new(out_col, mix.inputs['Color1'])
+            for tgt in targets: tree.links.new(mix.outputs['Color'], tgt)
+            print('ROBIN: warm tint on', n.image.name)
+            n_tex += 1
+if skin_mat and skin_mat.use_nodes: warm_tree(skin_mat.node_tree, set())
+if not n_tex: raise RuntimeError('Warm tint found no skin colour texture')
+print(f'ROBIN: warm tint applied to {n_tex} textures')
 print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
