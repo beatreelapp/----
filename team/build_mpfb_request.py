@@ -524,31 +524,48 @@ def make_lashes(amount):
             q=P[ch]; return np.mean([np.min(np.linalg.norm(P[skin_ids]-x,axis=1)) for x in q])
         long2.sort(key=bd)
         return long2[0],long2[1]
-    for side,bone,groups in ((1,'eye.L',('helper-l-eyelashes-1','helper-l-eyelashes-2')),(-1,'eye.R',('helper-r-eyelashes-1','helper-r-eyelashes-2'))):
+    dg=bpy.context.evaluated_depsgraph_get(); scn=bpy.context.scene
+    def first_hit(x,z):
+        o=Vector((x,-1.0,z)); dvec=Vector((0,1,0))
+        for _ in range(4):
+            ok,loc,nrm,idx,obj,_m=scn.ray_cast(dg,o,dvec)
+            if not ok: return None
+            if obj==body or obj==eyes: return obj,np.array(loc)
+            o=loc+dvec*0.0002     # skip brow hairs
+        return None
+    def margin(ec,side,upper):
+        """Lid margin seen from the front: where the ray stops hitting the lid and starts hitting the eye."""
+        pts=[]
+        for xo in np.arange(-0.017,0.0171,0.0004):
+            x=ec[0]+xo; zs=np.arange(0.012,-0.012,-0.0001) if upper else np.arange(-0.012,0.012,0.0001)
+            prev=None
+            for dz in zs:
+                h=first_hit(x,ec[2]+dz)
+                if h is None: prev=None; continue
+                if h[0]==eyes and prev is not None and prev[0]==body: pts.append(prev[1]); break
+                prev=h
+        pts=sorted(pts,key=lambda p:p[0]*side)
+        return np.array(pts)
+    for side,bone in ((1,'eye.L'),(-1,'eye.R')):
         ec=np.array(mw@rig.pose.bones[bone].head)
-        strips=[(g,strip_root(g)) for g in groups]
-        if any(r is None for _,r in strips): info[bone]='no helper strips '+str([g for g,r in strips if r is None]); continue
-        strips.sort(key=lambda t:-P[t[1][0]][:,2].mean())     # highest first = upper lid
-        for upper,(gname,(root_ch,tip_ch)) in zip((True,False),strips):
-            R=P[root_ch]; T=P[tip_ch]
-            if np.dot(R[-1]-R[0],np.array([side,0,0]))<0: R=R[::-1]
-            if np.dot(T[-1]-T[0],np.array([side,0,0]))<0: T=T[::-1]
+        for upper in (True,False):
+            R=margin(ec,side,upper)
+            if len(R)<6: info[bone+('_up' if upper else '_low')]='margin not found (%d)'%len(R); continue
             seg=np.r_[0,np.cumsum(np.linalg.norm(np.diff(R,axis=0),axis=1))]; ts=seg/seg[-1]
-            segT=np.r_[0,np.cumsum(np.linalg.norm(np.diff(T,axis=0),axis=1))]; tsT=segT/segT[-1]
             inner=R[0]; outer=R[-1]; ax=(outer-inner)/np.linalg.norm(outer-inner)
-            ball=ec
             ps=R; vid=[int(skin_ids[np.argmin(np.linalg.norm(P[skin_ids]-x,axis=1))]) for x in R]
-            info[bone+('_up' if upper else '_low')+'_strip']=gname
+            info[bone+('_up' if upper else '_low')+'_margin_pts']=len(R)
             nl=int((150 if upper else 45)*amount); made=0
             clump_dir=None
             for k in range(nl):
                 s_=min(max((k+rnd.random())/nl,0.03),0.97)
                 if not upper and s_<0.12: continue
                 root=np.array([np.interp(s_,ts,ps[:,j]) for j in range(3)])
-                tipr=np.array([np.interp(s_,tsT,T[:,j]) for j in range(3)])
                 wv=vid[min(int(np.searchsorted(ts,s_)),len(vid)-1)]
-                out_n=root-ec; out_n/=np.linalg.norm(out_n)          # straight out from the eyeball centre (helper strips lie on the lid skin)
-                root=root+out_n*0.0003
+                out_n=root-ec; out_n/=np.linalg.norm(out_n)          # straight out from the eyeball centre
+                vert=np.array([0,0,1.0 if upper else -1.0])
+                row=rnd.randint(0,4 if upper else 2)                  # lashes sit in 5-6 rows (upper), 3-4 (lower) on the margin
+                root=root+vert*(0.15+0.18*row)/1000-out_n*0.0004       # planted: base starts inside the lid margin
                 vert=np.array([0,0,1.0 if upper else -1.0])
                 if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
                 else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
