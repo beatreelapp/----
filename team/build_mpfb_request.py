@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -476,6 +476,109 @@ def brow_gap(ob):
         w=Mi@(e.matrix_world@e.data.vertices[i].co); ok,loc,_,_=b.closest_point_on_mesh(w)
         if ok: gaps.append((loc-w).length*1000)
     return {'max_mm':round(max(gaps),2),'mean_mm':round(sum(gaps)/len(gaps),3)}
+def make_lashes(amount):
+    """Eyelashes as real strands grown from the eyelid margin (boundary loop of the skin around each eye).
+    Each lash copies the bone weights of its root on the lid, so it rides the lid when she blinks or looks."""
+    import numpy as np, random, math
+    me=body.data; n=len(me.vertices); keys=me.shape_keys
+    def arr(block):
+        a=np.empty(n*3); block.data.foreach_get('co',a); return a.reshape(n,3)
+    mix=arr(keys.reference_key).copy() if keys else np.array([v.co[:] for v in me.vertices])
+    if keys:
+        for kb in keys.key_blocks:
+            if kb==keys.reference_key or kb.mute or kb.value==0: continue
+            mix+=(arr(kb)-arr(kb.relative_key))*kb.value
+    M=np.array(body.matrix_world); P=mix@M[:3,:3].T+M[:3,3]
+    gid=body.vertex_groups['body'].index
+    skin_v=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+    count={}
+    for poly in me.polygons:
+        vs=list(poly.vertices)
+        if not all(skin_v[vs]): continue
+        for i in range(len(vs)):
+            e=tuple(sorted((vs[i],vs[(i+1)%len(vs)]))); count[e]=count.get(e,0)+1
+    border=[e for e,c in count.items() if c==1]
+    mw=rig.matrix_world; rnd=random.Random(23)
+    verts=[];faces=[];cols=[];weights=[];roots=[];info={}
+    up_col=[(c/255)**2.2 for c in (0x3B,0x2A,0x22)]; lo_col=[(c/255)**2.2 for c in (0x5A,0x40,0x33)]
+    for side,bone in ((1,'eye.L'),(-1,'eye.R')):
+        ec=np.array(mw@rig.pose.bones[bone].head)
+        near=[e for e in border if np.linalg.norm(P[e[0]]-ec)<0.022 and np.linalg.norm(P[e[1]]-ec)<0.022]
+        ids=sorted(set(i for e in near for i in e))
+        if len(ids)<10: info[bone]='no lid loop (%d)'%len(ids); continue
+        R=P[ids]
+        inner=R[np.argmin(R[:,0]*side)]; outer=R[np.argmax(R[:,0]*side)]
+        ax=outer-inner; L=np.linalg.norm(ax); ax/=L
+        # eyeball centre = centre of the lid loop pushed back (the eye bone head can sit behind it)
+        loop_c=R.mean(0); back=np.array([0,1.0,0]); ball=loop_c+back*0.011
+        def lid_line(upper):
+            pts=[(np.dot(p-inner,ax)/L,p,i) for p,i in zip(R,ids) if (p[2]-(inner[2]+ax[2]*np.dot(p-inner,ax)))*(1 if upper else -1)>0.0003]
+            pts.sort(key=lambda t:t[0]); return pts
+        for upper in (True,False):
+            pts=lid_line(upper)
+            if len(pts)<4: info[bone+('_up' if upper else '_low')]='few points %d'%len(pts); continue
+            ts=np.array([0]+[t for t,_,_ in pts]+[1]); ps=np.array([inner]+[p for _,p,_ in pts]+[outer]); vid=[None]+[i for *_,i in pts]+[None]
+            nl=int((120 if upper else 45)*amount); made=0
+            clump_dir=None
+            for k in range(nl):
+                s_=min(max((k+rnd.random())/nl,0.03),0.97)
+                if not upper and s_<0.12: continue
+                root=np.array([np.interp(s_,ts,ps[:,j]) for j in range(3)])
+                j=int(np.searchsorted(ts,s_)); cand=[x for x in (vid[max(j-1,0)],vid[min(j,len(vid)-1)]) if x is not None]
+                wv=min(cand,key=lambda x:np.linalg.norm(P[x]-root))
+                out_n=root-ball; out_n/=np.linalg.norm(out_n)
+                vert=np.array([0,0,1.0 if upper else -1.0])
+                root=root+out_n*0.0005+vert*0.0002
+                if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
+                else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
+                splay=ax*side*0  # keep in plane, outward lean below
+                d=out_n*0.8+vert*(0.35 if upper else 0.45)+ax*(0.25*(s_-0.4))
+                if upper and k%4==0: clump_dir=d+np.array([rnd.gauss(0,0.08) for _ in range(3)])
+                if upper and clump_dir is not None: d=d*0.6+clump_dir*0.4
+                d=d/np.linalg.norm(d)
+                width=rnd.uniform(0.07,0.1)/1000; segs=6; bi=len(verts); p=root.copy()
+                for sg in range(segs+1):
+                    f=sg/segs; w=width*(1-0.85*f)
+                    side_v=np.cross(d,out_n); nv=np.linalg.norm(side_v); side_v=side_v/nv if nv>1e-6 else ax
+                    verts+=[tuple(p-side_v*w/2),tuple(p+side_v*w/2)]
+                    curl=(0.30 if upper else 0.12)
+                    d=d+vert*curl/segs*2; d/=np.linalg.norm(d); p=p+d*Lm/segs
+                for sg in range(segs): a=bi+2*sg; faces.append((a,a+1,a+3,a+2))
+                c=up_col if upper else lo_col; vary=rnd.uniform(0.85,1.15)
+                cols+=[tuple(min(x*vary,1) for x in c)+(1.0,)]*(2*(segs+1))
+                weights.append((wv,2*(segs+1))); roots.append(bi); made+=1
+            info[bone+('_up' if upper else '_low')]=made
+    if not faces: return None,info
+    lm=bpy.data.meshes.new('Robin lashes'); lm.from_pydata(verts,[],faces); lm.update()
+    ca=lm.color_attributes.new('hair_col','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',[x for c in cols for x in c])
+    ob=bpy.data.objects.new('Robin | lashes',lm); bpy.context.scene.collection.objects.link(ob)
+    gname={g.index:g.name for g in body.vertex_groups}
+    vi=0
+    for wv,cnt in weights:
+        for g in me.vertices[wv].groups:
+            nm=gname[g.group]
+            if nm=='body' or g.weight<=0: continue
+            vg=ob.vertex_groups.get(nm) or ob.vertex_groups.new(name=nm); vg.add(list(range(vi,vi+cnt)),g.weight,'REPLACE')
+        vi+=cnt
+    ob.parent=rig; ob.matrix_parent_inverse=rig.matrix_world.inverted()
+    am=ob.modifiers.new('robin_lash_rig','ARMATURE'); am.object=rig
+    mat=bpy.data.materials.new('Robin lash hair'); mat.use_nodes=True; nt=mat.node_tree
+    bs=nt.nodes['Principled BSDF']; at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'
+    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.45; bs.inputs['Specular IOR Level'].default_value=0.35
+    lm.materials.append(mat)
+    info['groups']=len(ob.vertex_groups); info['_roots']=roots
+    return ob,info
+def lash_gap(ob,roots):
+    dg=bpy.context.evaluated_depsgraph_get(); e=ob.evaluated_get(dg); b=body.evaluated_get(dg); Mi=body.matrix_world.inverted(); gaps=[]
+    for r in roots[::3]:
+        w=Mi@(e.matrix_world@e.data.vertices[r].co); ok,loc,_,_=b.closest_point_on_mesh(w)
+        if ok: gaps.append((loc-w).length*1000)
+    return {'max_mm':round(max(gaps),2),'mean_mm':round(sum(gaps)/len(gaps),3)} if gaps else {}
+lash_obj=None;lash_info={}
+if brow_look['lashes']>0:
+    lash_obj,lash_info=make_lashes(brow_look['lashes'])
+    if lash_obj: lash_info['rest_gap']=lash_gap(lash_obj,lash_info['_roots'])
+    print('ROBIN: lashes',{k:v for k,v in lash_info.items() if k!='_roots'})
 brow_obj=None;brow_info={}
 if brow_look['brows']>0:
     brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
@@ -534,6 +637,10 @@ for test_name,moves in motion_tests.items():
     for names,axis,deg in moves: turn(names,axis,deg)
     scene.render.filepath=str(out/(test_name+'.png'))
     bpy.ops.render.render(write_still=True)
+if lash_obj:
+    rest()
+    for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg)
+    lash_info['blink_gap']=lash_gap(lash_obj,lash_info['_roots']); print('ROBIN: lashes in a blink',lash_info['blink_gap'])
 if brow_obj:
     rest()
     for names,axis,deg in [(('head',),'Z',20),(('jaw',),'X',12)]:
@@ -581,6 +688,16 @@ cam.data.ortho_scale=0.13
 close_c=Vector((center.x,tip.y,tip.z+0.005))
 cam.location=close_c+Vector((0,-4,0)); cam.rotation_euler=(close_c-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_close_skin.png'); bpy.ops.render.render(write_still=True)
+if lash_obj:
+    eyeL=rig.matrix_world@rig.pose.bones['eye.L'].head
+    ec=Vector((eyeL.x,tip.y,eyeL.z+0.002)); cam.data.ortho_scale=0.05
+    cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/'eye_close_skin.png'); bpy.ops.render.render(write_still=True)
+    cam.location=ec+Vector((2.83,-2.83,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/'eye_34_skin.png'); bpy.ops.render.render(write_still=True)
+    for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg)
+    cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/'eye_blink_skin.png'); bpy.ops.render.render(write_still=True); rest()
 cam.data.ortho_scale=(hi.z-head_lo)*1.1
 
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
@@ -641,4 +758,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k!='_roots'}},indent=2))
