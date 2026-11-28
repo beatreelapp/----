@@ -217,11 +217,13 @@ def face_ratios():
         k=int((tipp.z-p.z)/0.002)
         if k>=0: bins[k]=min(bins.get(k,9),p.y)
     chin=None
-    # Chin bottom: the front contour turns back towards the neck and stays back (unlike the fold under the lip).
-    for k in range(15,110):
-        nxt=[bins[j] for j in range(k+1,k+9) if j in bins]
-        if k in bins and len(nxt)>=6 and min(nxt)-bins[k]>0.008:
-            chin=tipp.z-k*0.002; break
+    # Chin bottom: lowest midline point still in front (< 4 cm behind the nose tip) before the outline jumps back to the neck.
+    last=None
+    for k in range(15,140):
+        if k not in bins: continue
+        if bins[k]-tipp.y>0.06: break
+        if bins[k]-tipp.y<0.04: last=k
+    if last is not None: chin=tipp.z-last*0.002
     profile=[[k*0.2,round((bins[k]-tipp.y)*100,2)] for k in range(0,140) if k in bins]
     if chin is None: return {'error':'chin not found','profile_mm_cm':profile,'mid_count':len(mid)}
     H=ez-chin
