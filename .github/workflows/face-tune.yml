@@ -1,0 +1,118 @@
+name: Robin - Face tune
+# Build up to 4 face variants in parallel and compare them with the reference on one sheet.
+# Example variants:  A: nose-width1=-0.15, nose-point-width=-0.15 | B: nose-width1=-0.3
+# Values are -1..1 (one-sided controls such as head-oval or nose-trans-up: 0..1).
+# The body controls, rig and studio chat are never changed. Results go to branch face-tune/<run>.
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: "Variants separated by | , e.g.  A: nose-width1=-0.15 | B: nose-width1=-0.3"
+        required: true
+      baseline:
+        description: "Also build the current face without changes (yes/no)"
+        default: "yes"
+permissions:
+  contents: write
+concurrency:
+  group: face-tune
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.parse.outputs.matrix }}
+    steps:
+      - id: parse
+        env:
+          VARIANTS: ${{ inputs.variants }}
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, re
+          out = {}
+          if os.environ.get("BASELINE", "yes").strip().lower() in ("yes", "y", "true", "1", "نعم"):
+              out["0"] = {}
+          for i, part in enumerate([p for p in os.environ["VARIANTS"].split("|") if p.strip()]):
+              name, _, body = part.partition(":") if ":" in part.split("=")[0] else (chr(65 + i), ":", part)
+              name = re.sub(r"[^A-Za-z0-9]", "", name.strip())[:8] or chr(65 + i)
+              vals = {}
+              for item in re.split(r"[,،\n]", body):
+                  if "=" in item:
+                      k, v = item.split("=", 1)
+                      vals[k.strip()] = float(v.strip())
+              out[name] = vals
+          if len(out) > 5:
+              raise SystemExit("At most 4 variants plus the baseline")
+          matrix = [{"name": k, "face": json.dumps(v)} for k, v in out.items()]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": matrix}) + "\n")
+          print(json.dumps(out, indent=2))
+          EOF
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build variant ${{ matrix.name }}
+        env:
+          ROBIN_FACE: ${{ matrix.face }}
+        run: |
+          mkdir -p "out/${{ matrix.name }}"
+          echo '{"femininity":1.0,"age":0.5,"proportions":0.5,"cupsize":1.0,"vertical":0.85,"firmness":0.85,"distance":0.35,"waist":0.0,"hip":0.75,"buttocks":0.85,"thigh":0.75,"calf":0.6,"muscle":0.8,"weight":0.5}' > plan.json
+          bash team/run_mpfb_request.sh plan.json "out/${{ matrix.name }}" 2>&1 | grep -E "ROBIN:|Error|Traceback" || true
+          python3 - <<'EOF'
+          import json, pathlib
+          m = json.loads(pathlib.Path("out/${{ matrix.name }}/metrics.json").read_text())
+          assert m["bones"] == 163, "rig changed"
+          assert pathlib.Path("out/${{ matrix.name }}/face_34_skin.png").is_file(), "missing face renders"
+          print("checks ok", m.get("face"))
+          EOF
+          echo '${{ matrix.face }}' > "out/${{ matrix.name }}/face.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: variant-${{ matrix.name }}
+          path: out/${{ matrix.name }}
+  sheet:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: variants
+      - name: Compare with the reference and save on a branch
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          pip install -q pillow
+          mkdir -p "face_tune/${{ github.run_number }}"
+          python3 - <<'EOF'
+          import json, os, pathlib, shutil
+          run = pathlib.Path("face_tune/${{ github.run_number }}")
+          labels = {}
+          for item in json.loads(os.environ["MATRIX"])["include"]:
+              src = pathlib.Path("variants") / ("variant-" + item["name"])
+              dst = run / item["name"]
+              dst.mkdir(parents=True, exist_ok=True)
+              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "metrics.json", "face.json"):
+                  if (src / f).is_file():
+                      shutil.copy(src / f, dst / f)
+              labels[item["name"]] = ", ".join(f"{k}={v}" for k, v in json.loads(item["face"]).items())
+          (run / "labels.json").write_text(json.dumps(labels, indent=2))
+          EOF
+          python3 team/face_sheet.py "face_tune/${{ github.run_number }}" "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json"
+          git config user.name "robin-face-tune"
+          git config user.email "robin-face-tune@users.noreply.github.com"
+          git checkout -b "face-tune/${{ github.run_number }}"
+          git add "face_tune/${{ github.run_number }}"
+          git commit -m "Face tune ${{ github.run_number }}"
+          git push origin "face-tune/${{ github.run_number }}"
+          echo "![sheet](https://github.com/${{ github.repository }}/blob/face-tune/${{ github.run_number }}/face_tune/${{ github.run_number }}/sheet.png?raw=1)" >> "$GITHUB_STEP_SUMMARY"
