@@ -38,7 +38,7 @@ for key, (stem, neg, pos) in targets.items():
     if signed:
         path = addon/'data'/'targets'/(stem+'-'+(pos if signed > 0 else neg)+'.target.gz')
         TargetService.load_target(body,str(path),weight=abs(signed))
-FACE_DIRS=('nose','eyes','mouth','chin','cheek','head','neck','ears','eyebrows','forehead')
+FACE_DIRS=('nose','eyes','mouth','chin','cheek','head','neck','ears','eyebrows','forehead','stomach','torso')
 PAIRS=(('decr','incr'),('down','up'),('in','out'),('backward','forward'),('concave','convex'),('compress','uncompress'))
 def face_target(name,value):
     if not isinstance(value,(int,float)) or not -1<=value<=1: raise ValueError('Face value out of -1..1: '+name)
