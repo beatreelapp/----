@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -809,6 +809,90 @@ def eyeliner(strength=1.0):
         reg=img[y0:y1,x0:x1]; reg[...,:3]=reg[...,:3]*(1-w[...,None])+col*w[...,None]; reg[...,3]=reg[...,3]+w*(1-reg[...,3]); n+=1
     im.pixels.foreach_set(img.ravel()); im.update(); im.pack()
     return {'triangles':n}
+def body_world(keys_on=None):
+    """World positions of the body with its shape keys mixed (no armature), optionally forcing some key values."""
+    import numpy as np
+    me=body.data; n=len(me.vertices); kbs=me.shape_keys.key_blocks; ref=me.shape_keys.reference_key
+    base=np.empty(n*3); ref.data.foreach_get('co',base); mix=base.reshape(n,3).copy()
+    for kb in kbs:
+        if kb==ref or kb.mute: continue
+        val=keys_on.get(kb.name,kb.value) if keys_on else kb.value
+        if val==0: continue
+        a=np.empty(n*3); kb.data.foreach_get('co',a); r=np.empty(n*3); kb.relative_key.data.foreach_get('co',r)
+        mix+=(a-r).reshape(n,3)*val
+    M=np.array(body.matrix_world); return mix@M[:3,:3].T+M[:3,3]
+def blink_shapes():
+    """Sculpted MakeHuman eye-closure targets as Robin's blink shape keys (value 0 = open, 1 = closed),
+    lash shape keys that follow the lid under each lash (rigid fit of the lid patch), and an automatic
+    collision pass so no lash point ends inside the skin when the eyes are closed."""
+    import numpy as np
+    src=pathlib.Path(os.environ['MPFB_SOURCE'])/'data'/'targets'/'expression'/'units'/'caucasian'
+    keys={}
+    for sfx,f in (('L','eye-left-closure'),('R','eye-right-closure')):
+        kb=TargetService.load_target(body,str(src/(f+'.target.gz')),weight=0.0); kb.name='robin_blink_'+sfx; kb.value=0.0; keys[sfx]=kb
+    info={'body_keys':[k.name for k in keys.values()]}
+    if not lash_obj: return keys,info
+    me=body.data; nbr={}
+    for e in me.edges:
+        a,b=e.vertices; nbr.setdefault(a,set()).add(b); nbr.setdefault(b,set()).add(a)
+    lo=lash_obj; lm=lo.data
+    if not lm.shape_keys: lo.shape_key_add(name='Basis',from_mix=False)
+    base=np.array([tuple(v.co) for v in lm.vertices]); Ml=np.array(lo.matrix_world); Mli=np.linalg.inv(Ml)
+    to_w=lambda X:X@Ml[:3,:3].T+Ml[:3,3]; to_l=lambda X:X@Mli[:3,:3].T+Mli[:3,3]
+    meta=lash_info['_meta']
+    # which lid vertex each lash rides on: the weights source vertex (nearest skin vertex on the margin loop)
+    roots_w=to_w(base[[m[0]+3 for m in meta]])
+    P0=body_world({k.name:0.0 for k in keys.values()})
+    gid=body.vertex_groups['body'].index
+    skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices]); sk=np.nonzero(skin)[0]
+    lash_keys={}
+    for sfx,kb in keys.items():
+        P1=body_world({k.name:(1.0 if k==kb else 0.0) for k in keys.values()})
+        lk=lo.shape_key_add(name='robin_lash_blink_'+sfx,from_mix=False); lash_keys[sfx]=lk
+        side=1 if sfx=='L' else -1
+        new=base.copy(); W=to_w(base)
+        for (bi,cnt,exit_p,ax,upper,sd),rw in zip(meta,roots_w):
+            if sd!=side: continue
+            v0=int(sk[np.argmin(np.linalg.norm(P0[sk]-rw,axis=1))])
+            patch=[v0]+list(nbr.get(v0,()))
+            patch=list(set(patch+[x for y in patch for x in nbr.get(y,())]))
+            A=P0[patch]; B=P1[patch]; ca=A.mean(0); cb=B.mean(0)
+            H=(A-ca).T@(B-cb); U,S_,Vt=np.linalg.svd(H); d=np.sign(np.linalg.det(Vt.T@U.T))
+            R=Vt.T@np.diag([1,1,d])@U.T
+            W[bi:bi+cnt]=(W[bi:bi+cnt]-ca)@R.T+cb
+        new=to_l(W)
+        lk.data.foreach_set('co',new.ravel())
+        # driver: lash key follows the body blink key
+        fc=lk.driver_add('value'); dr=fc.driver; dr.type='AVERAGE'
+        v=dr.variables.new(); v.type='SINGLE_PROP'; v.targets[0].id_type='KEY'; v.targets[0].id=me.shape_keys
+        v.targets[0].data_path='key_blocks["%s"].value'%kb.name
+    bpy.context.view_layer.update()
+    return keys,dict(info,lash_keys=[k.name for k in lash_keys.values()])
+def lash_collision_fix(keys,rounds=3):
+    """With both eyes closed, push every lash point that is inside the skin out to 0.15 mm above it,
+    and store the result in the lash blink keys (so the fix only acts when the eyes close)."""
+    import numpy as np
+    for kb in keys.values(): kb.value=1.0
+    bpy.context.view_layer.update()
+    lo=lash_obj; meta=lash_info['_meta']; Mi=body.matrix_world.inverted(); moved=0
+    for _ in range(rounds):
+        dg=bpy.context.evaluated_depsgraph_get(); e=lo.evaluated_get(dg); b=body.evaluated_get(dg)
+        Mlw=lo.matrix_world; Mlwi=Mlw.inverted(); changed=0
+        for bi,cnt,exit_p,ax,upper,sd in meta:
+            lk=lo.data.shape_keys.key_blocks['robin_lash_blink_'+('L' if sd==1 else 'R')]
+            for i in range(bi+9,bi+cnt):
+                w=Mi@(Mlw@e.data.vertices[i].co); ok,loc,nrm,_=b.closest_point_on_mesh(w)
+                if ok:
+                    d=w-loc
+                    if d.dot(nrm)<0.00015 and d.length<0.005:
+                        target=body.matrix_world@(loc+nrm*0.00015); cur=Mlw@e.data.vertices[i].co
+                        lk.data[i].co=lk.data[i].co+(Mlwi.to_3x3()@(target-cur)); changed+=1
+        moved+=changed; bpy.context.view_layer.update()
+        if not changed: break
+    for kb in keys.values(): kb.value=0.0
+    bpy.context.view_layer.update()
+    return moved
+blink_keys={}
 lid_info={}
 if brow_look['lash-guide']>0:
     LM=lid_margins(); lid_info={b:{'upper':len(v['upper']),'lower':len(v['lower'])} for b,v in LM.items()}
@@ -822,6 +906,19 @@ if brow_look['lid-thick']>0:
     lash_info['lid_thick']=thicken_lid_margins(brow_look['lid-thick']); print('ROBIN: lid margins thicker',lash_info['lid_thick'])
 if brow_look['eyeliner']>0:
     lash_info['eyeliner']=eyeliner(brow_look['eyeliner']); print('ROBIN: eyeliner',lash_info['eyeliner'])
+if brow_look['blink-shape']>0:
+    blink_keys,bi_=blink_shapes(); blink_info.update(bi_)
+    if lash_obj:
+        for kb in blink_keys.values(): kb.value=1.0
+        bpy.context.view_layer.update(); blink_info['inside_before_fix']=lash_inside(lash_obj); blink_info['closed_check_before']=blink_check()
+        for kb in blink_keys.values(): kb.value=0.0
+        bpy.context.view_layer.update()
+        blink_info['collision_moved']=lash_collision_fix(blink_keys)
+        for kb in blink_keys.values(): kb.value=1.0
+        bpy.context.view_layer.update(); blink_info['inside_after_fix']=lash_inside(lash_obj); blink_info['closed_check']=blink_check()
+        for kb in blink_keys.values(): kb.value=0.0
+        bpy.context.view_layer.update(); blink_info['open_check']=blink_check(); blink_info['inside_open']=lash_inside(lash_obj)
+    print('ROBIN: blink shape',{k:v for k,v in blink_info.items() if k not in ('table',)})
 brow_obj=None;brow_info={}
 if brow_look['brows']>0:
     brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
@@ -980,6 +1077,20 @@ if lash_obj or brow_look['lash-guide']>0:
     scene.render.filepath=str(out/'eye_blink34_skin.png'); bpy.ops.render.render(write_still=True)
     es=Vector((eyeL.x,eyeL.y-0.006,eyeL.z)); cam.location=es+Vector((4,0,0)); cam.rotation_euler=(es-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/'eye_blinkside_skin.png'); bpy.ops.render.render(write_still=True)
+    rest()
+    if blink_keys:
+        for tag,val in (('half',0.5),('closed',1.0)):
+            for kb in blink_keys.values(): kb.value=val
+            bpy.context.view_layer.update()
+            cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+            scene.render.filepath=str(out/('eye_shape_%s.png'%tag)); bpy.ops.render.render(write_still=True)
+            if tag=='closed':
+                cam.location=ec+Vector((2.83,-2.83,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
+                scene.render.filepath=str(out/'eye_shape_closed34.png'); bpy.ops.render.render(write_still=True)
+                cam.location=es+Vector((4,0,0)); cam.rotation_euler=(es-cam.location).to_track_quat('-Z','Y').to_euler()
+                scene.render.filepath=str(out/'eye_shape_closedside.png'); bpy.ops.render.render(write_still=True)
+        for kb in blink_keys.values(): kb.value=0.0
+        bpy.context.view_layer.update()
     rest()
     for names,axis,deg in motion_tests['face_blink']: turn(names,axis,deg*0.5)
     cam.location=ec+Vector((0,-4,0)); cam.rotation_euler=(ec-cam.location).to_track_quat('-Z','Y').to_euler()
