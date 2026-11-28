@@ -64,6 +64,8 @@ head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
 skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','skin-freckles','skin-makeup')}
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
+# Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -382,6 +384,102 @@ def makeup_layer(strength,size=2048):
     walk(skin_mat.node_tree,set())
     return {'freckles':drawn,'triangles':len(tris),'hooked':hooked}
 if skin_look['skin-makeup'] and skin_mat: print('ROBIN: makeup',makeup_layer(skin_look['skin-makeup']))
+
+def make_brows(density,shade):
+    """Real hair strands for the brows, shape and height from the user's drawing (refs/brow_shape.json v2_drawn).
+    Strands are thin mesh ribbons on the skin, combed like a real brow, with gaps. A Surface Deform modifier ties
+    them to the body, so they follow every pose, bone and shape key (expressions)."""
+    import numpy as np, random, math
+    from mathutils import noise
+    rp=pathlib.Path('refs/brow_shape.json')
+    if not rp.is_file(): rp=pathlib.Path(__file__).resolve().parent.parent/'refs'/'brow_shape.json'
+    ref=json.load(open(rp))['v2_drawn']
+    L=ref['left_brow_her']; bx=np.array(L['x']); bt=np.array(L['top']); bb=np.array(L['bottom']); cx=ref['mirror_x']
+    dg=bpy.context.evaluated_depsgraph_get(); bpy.context.view_layer.update()
+    ev=body.evaluated_get(dg); M=body.matrix_world
+    P=np.array([tuple(M@v.co) for v in ev.data.vertices])
+    lo,hi=P.min(0),P.max(0); head_lo=hi[2]-(hi[2]-lo[2])*0.14
+    hp=P[P[:,2]>head_lo+0.3*(hi[2]-head_lo)]; tip=hp[np.argmin(hp[:,1])]
+    cc=np.array([(lo[0]+hi[0])/2,tip[1],tip[2]+0.005]); S=0.13/600   # same framing as face_close_skin
+    Mi=M.inverted(); rnd=random.Random(11)
+    base=[int(ref['colour'][i:i+2],16)/255 for i in (1,3,5)]
+    lin=lambda c:c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4
+    col=[min(lin(c)*2**(-0.9*shade),1) for c in base]   # shade +1 darker, -1 lighter
+    verts=[];faces=[];hcol=[];hits=0;miss=0
+    n_per=int(700*density)
+    x0,x1=bx.min(),bx.max()
+    th=np.maximum(bb-bt,0.5)
+    for side in (1,-1):   # 1 = her left (image right), -1 = her right
+        made=0;tries=0
+        while made<n_per and tries<n_per*40:
+            tries+=1
+            px=rnd.uniform(x0,x1); top=np.interp(px,bx,bt); bot=np.interp(px,bx,bb)
+            if rnd.random()>(bot-top)/th.max(): continue   # area-weighted along the brow
+            v=rnd.random(); py=top+v*(bot-top)
+            t=(px-x0)/(x1-x0)                      # 0 head (nose) .. 1 tail
+            edge=min(v,1-v)*2; edge=min(1,edge/0.55)**0.8
+            if t<0.06: edge*=t/0.06*0.7+0.3          # soft start at the nose
+            gap=noise.noise(Vector((px*0.09,py*0.09,side*7.0)))*0.5+0.5
+            if rnd.random()>edge*(0.35+0.75*gap): continue
+            wx=cc[0]+((px if side==1 else 2*cx-px)-300)*S; wz=cc[2]+(300-py)*S
+            o=Mi@Vector((wx,cc[1]-0.5,wz)); dl=(Mi.to_3x3()@Vector((0,1,0))).normalized()
+            ok,loc,nor,_=body.ray_cast(o,dl,depsgraph=dg)
+            if not ok: miss+=1; continue
+            loc=M@loc; nor=(M.to_3x3()@nor).normalized()
+            # Comb direction: up at the head, out and up to the arch, out and down along the tail.
+            if t<0.18: ang=math.radians(rnd.gauss(80-60*(t/0.18),10))
+            elif t<0.62: ang=math.radians(rnd.gauss(22-14*((t-0.18)/0.44),9))
+            else: ang=math.radians(rnd.gauss(-8-22*((t-0.62)/0.38),8))
+            d=Vector((math.cos(ang)*side,0,math.sin(ang))); d=(d-nor*d.dot(nor)).normalized()
+            length=(rnd.uniform(4.5,7.0) if t<0.18 else rnd.uniform(6,9.5)*(1-0.35*max(0,t-0.6)))/1000
+            width=rnd.uniform(0.06,0.09)/1000
+            p=loc+nor*0.00008; segs=5; base_i=len(verts)
+            curl=rnd.gauss(0,0.12)
+            for s in range(segs+1):
+                f=s/segs; w=width*(1-0.8*f)
+                side_v=d.cross(nor).normalized()
+                verts+= [tuple(p-side_v*w/2),tuple(p+side_v*w/2)]
+                lift=math.radians(16-22*f)            # leaves the skin, then lies down on it
+                step=(d*math.cos(lift)+nor*math.sin(lift)).normalized()*length/segs
+                p=p+step
+                d=(d+side_v*curl/segs).normalized()
+            for s in range(segs):
+                a=base_i+2*s; faces.append((a,a+1,a+3,a+2))
+            vary=rnd.uniform(0.8,1.15)
+            hcol+=[tuple(min(c*vary*(1+0.25*(s//2)/segs),1) for c in col)+(1.0,) for s in range(2*(segs+1))]
+            made+=1;hits+=1
+    me=bpy.data.meshes.new('Robin brows'); me.from_pydata(verts,[],faces); me.update()
+    ca=me.color_attributes.new('hair_col','FLOAT_COLOR','POINT')
+    ca.data.foreach_set('color',[c for h in hcol for c in h])
+    ob=bpy.data.objects.new('Robin | brows',me); bpy.context.scene.collection.objects.link(ob)
+    if body.parent: ob.parent=body.parent; ob.matrix_parent_inverse=body.parent.matrix_world.inverted()
+    mat=bpy.data.materials.new('Robin brow hair'); mat.use_nodes=True; nt=mat.node_tree
+    bs=nt.nodes['Principled BSDF']; at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'
+    nt.links.new(at.outputs['Color'],bs.inputs['Base Color']); bs.inputs['Roughness'].default_value=0.42
+    bs.inputs['Specular IOR Level'].default_value=0.45
+    ob.data.materials.append(mat)
+    for poly in me.polygons: poly.use_smooth=True
+    mod=ob.modifiers.new('robin_brow_follow','SURFACE_DEFORM'); mod.target=body
+    for o2 in bpy.context.view_layer.objects: o2.select_set(False)
+    ob.select_set(True); bpy.context.view_layer.objects.active=ob
+    with bpy.context.temp_override(object=ob,active_object=ob,selected_objects=[ob]):
+        bpy.ops.object.surfacedeform_bind(modifier=mod.name)
+    bpy.context.view_layer.update()
+    if not mod.is_bound: raise RuntimeError('Brows did not bind to the face')
+    return ob,{'hairs':hits,'missed':miss,'colour_lin':[round(c,3) for c in col]}
+def brow_gap(ob):
+    """Largest distance (mm) from a brow root to the skin: checks the brows stay on the face in a pose."""
+    import numpy as np
+    dg=bpy.context.evaluated_depsgraph_get(); e=ob.evaluated_get(dg); b=body.evaluated_get(dg)
+    Mi=body.matrix_world.inverted(); gaps=[]
+    for i in range(0,len(e.data.vertices),12):
+        w=Mi@(e.matrix_world@e.data.vertices[i].co); ok,loc,_,_=b.closest_point_on_mesh(w)
+        if ok: gaps.append((loc-w).length*1000)
+    return {'max_mm':round(max(gaps),2),'mean_mm':round(sum(gaps)/len(gaps),3)}
+brow_obj=None;brow_info={}
+if brow_look['brows']>0:
+    brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
+    print('ROBIN: brows',brow_info)
 print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
@@ -436,6 +534,13 @@ for test_name,moves in motion_tests.items():
     for names,axis,deg in moves: turn(names,axis,deg)
     scene.render.filepath=str(out/(test_name+'.png'))
     bpy.ops.render.render(write_still=True)
+if brow_obj:
+    rest()
+    for names,axis,deg in [(('head',),'Z',20),(('jaw',),'X',12)]:
+        if all(n in rig.pose.bones for n in names): turn(names,axis,deg)
+    brow_info['posed_gap']=brow_gap(brow_obj)
+    scene.render.filepath=str(out/'face_brow_pose.png'); bpy.ops.render.render(write_still=True)
+    print('ROBIN: brows in a pose',brow_info['posed_gap'])
 rest()
 print('ROBIN: motion test renders done (saved .blend stays in rest pose)')
 scene.render.engine='CYCLES'
@@ -536,4 +641,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info},indent=2))
