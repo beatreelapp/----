@@ -1,0 +1,39 @@
+{
+  "closest": "0",
+  "differences": [
+    "عرض الجمجمة والوجه زائد",
+    "الرقبة سميكة جداً",
+    "بروز الذقن ضعيف"
+  ],
+  "explanation": "يظهر من خلال تراكب الصور أن الموديل الحالي يمتلك جمجمة أضخم وأعرض بكثير من المرجع، خاصة من الخلف (العمق) ومن الجانبين. الرقبة تحتاج لتنحيف ملحوظ، والذقن يحتاج لبروز أكبر وتحديد أكثر ليتناسب مع المظهر الأنثوي النحيف للمرجع.",
+  "values": {
+    "head-scale-horiz": -0.25,
+    "head-scale-depth": -0.3,
+    "neck-scale-horiz": -0.25,
+    "chin-prominent": 0.2,
+    "cheek-bones": 0.15,
+    "nose-scale-vert": 0.1,
+    "head-scale-vert": -0.1
+  },
+  "reasons": {
+    "head-scale-horiz": "لتقليل عرض الوجه والجمجمة ليطابق المرجع في العرض",
+    "head-scale-depth": "لتقليل بروز الجمجمة من الخلف كما يظهر في تراكب الجانب",
+    "neck-scale-horiz": "لتنحيف الرقبة لتطابق المظهر النحيف للمرجع",
+    "chin-prominent": "لزيادة بروز الذقن للأمام ليطابق الخط الأحمر في التراكب",
+    "cheek-bones": "لإعطاء تحديد أوضح للوجنتين بشكل أنثوي",
+    "nose-scale-vert": "لإطالة الأنف قليلاً ليتناسب مع نسب وجه المرجع",
+    "head-scale-vert": "لتقليل الارتفاع الزائد للجمجمة من الأعلى"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-horiz": -0.25,
+    "head-scale-depth": -0.3,
+    "neck-scale-horiz": -0.25,
+    "chin-prominent": 0.2,
+    "cheek-bones": 0.15,
+    "nose-scale-vert": 0.1,
+    "head-scale-vert": -0.1
+  },
+  "values_rejected": {}
+}
