@@ -12,6 +12,9 @@ on:
       baseline:
         description: "Also build the current face without changes (yes/no)"
         default: "yes"
+      question:
+        description: "Optional question for Gemini's detailed explanation"
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -92,6 +95,7 @@ jobs:
         env:
           MATRIX: ${{ needs.plan.outputs.matrix }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          REVIEW_QUESTION: ${{ inputs.question }}
         run: |
           pip install -q pillow
           mkdir -p "face_tune/${{ github.run_number }}"
