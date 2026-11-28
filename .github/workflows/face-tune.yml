@@ -115,6 +115,7 @@ jobs:
           EOF
           for d in face_tune/${{ github.run_number }}/*/; do
             [ -f "$d/face_side_skin.png" ] && python3 team/profile_overlay.py refs/bald/side.png "$d/face_side_skin.png" "$d/profile_overlay.png" || true
+            [ -f "$d/face_front_skin.png" ] && python3 team/profile_overlay.py refs/bald/front.png "$d/face_front_skin.png" "$d/front_overlay.png" front || true
           done
           python3 team/face_sheet.py "face_tune/${{ github.run_number }}" "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json"
           python3 team/face_review.py "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json" "face_tune/${{ github.run_number }}" || true

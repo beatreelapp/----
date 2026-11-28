@@ -21,7 +21,7 @@ def mask(path, drop_dark):
             if abs(r - bg[0]) + abs(g - bg[1]) + abs(b - bg[2]) > 45 and not (drop_dark and r + g + b < 260):
                 mp[x, y] = 255
     m = m.filter(ImageFilter.MedianFilter(5))
-    if drop_dark:  # the reference panel has a "PROFILE" label in its top strip
+    if drop_dark:  # the reference panels have a label in their top strip
         m.paste(0, (0, 0, w, 45))
     return im, m
 
@@ -40,13 +40,32 @@ def landmarks(m):
     return top, best  # skull top y, (nose x, nose y)
 
 
+def front_marks(m):
+    """Skull top y, and skull width/centre measured 22% of the way down the skull (above the ears)."""
+    w, h = m.size
+    mp = m.load()
+    rows = [y for y in range(h) if sum(1 for x in range(0, w, 2) if mp[x, y]) > 6]
+    top = rows[0]
+    probe = top + int(0.22 * (rows[-1] - top) * 0.55)
+    xs = [x for x in range(w) if mp[x, probe]]
+    return top, probe, xs[0], xs[-1]
+
+
+front = len(sys.argv) > 4 and sys.argv[4] == "front"
 ref_im, ref_m = mask(sys.argv[1], True)
 rob_im, rob_m = mask(sys.argv[2], False)
-rt, (rnx, rny) = landmarks(ref_m)
-bt, (bnx, bny) = landmarks(rob_m)
-scale = (rny - rt) / max(1, bny - bt)
-rob_m = rob_m.resize((max(1, int(rob_m.width * scale)), max(1, int(rob_m.height * scale))))
-dx, dy = rnx - int(bnx * scale), rny - int(bny * scale)
+if front:
+    rt, rp, rl, rr = front_marks(ref_m)
+    bt, bp, bl, br = front_marks(rob_m)
+    scale = (rr - rl) / max(1, br - bl)
+    rob_m = rob_m.resize((max(1, int(rob_m.width * scale)), max(1, int(rob_m.height * scale))))
+    dx, dy = int((rl + rr) / 2 - (bl + br) / 2 * scale), rt - int(bt * scale)
+else:
+    rt, (rnx, rny) = landmarks(ref_m)
+    bt, (bnx, bny) = landmarks(rob_m)
+    scale = (rny - rt) / max(1, bny - bt)
+    rob_m = rob_m.resize((max(1, int(rob_m.width * scale)), max(1, int(rob_m.height * scale))))
+    dx, dy = rnx - int(bnx * scale), rny - int(bny * scale)
 placed = Image.new("L", ref_m.size, 0)
 placed.paste(rob_m, (dx, dy))
 edge = lambda m: ImageChops.subtract(m, m.filter(ImageFilter.MinFilter(5)))
