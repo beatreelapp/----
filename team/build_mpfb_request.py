@@ -360,7 +360,8 @@ def makeup_layer(strength,size=2048):
     out_img=np.concatenate([np.clip(img[...,:3],0,1),img[...,3:4]],axis=2)
     im=bpy.data.images.new('robin_makeup',size,size,alpha=True); im.colorspace_settings.name='sRGB'
     im.pixels.foreach_set(out_img.astype(np.float32).ravel())
-    im.filepath_raw=str(out/'robin_makeup.png'); im.file_format='PNG'; im.save(); im.pack()
+    out_dir=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve(); out_dir.mkdir(parents=True,exist_ok=True)
+    im.filepath_raw=str(out_dir/'robin_makeup.png'); im.file_format='PNG'; im.save(); im.pack()
     # Layer the image over the skin colour, right after the warm tint (the path that reaches the render).
     hooked=0
     def walk(tree,seen):
