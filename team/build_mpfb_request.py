@@ -343,9 +343,18 @@ def face_ratios():
     mouth_w=width(band(ez-0.65*H,ez-0.61*H))
     neck_w=width(band(chin-0.25*H,chin-0.21*H))
     r=lambda v:round(v/H,3)
+    # Ricketts E-line: nose tip to chin; lips should sit behind it (real reference: upper 0.066, lower 0.039 of the line length).
+    def front_min(k0,k1):
+        ks=[k for k in range(k0,k1+1) if k in bins]
+        k=min(ks,key=lambda k:bins[k]); return k*0.2,(bins[k]-tipp.y)*100
+    pz,py=front_min(18,last if last else 35); uz,uy=front_min(6,11); lz,ly=front_min(11,17)
+    Lline=(pz**2+py**2)**0.5
+    behind=lambda z,y:((-py)*z-(pz)*(-y))/Lline/Lline
+    eline={'eline_upper':round(behind(uz,uy),3),'eline_lower':round(behind(lz,ly),3),'eline_length_cm':round(Lline,2)}
     return {'H_cm':round(H*100,2),'top_to_eye':r(top-ez),'skull_length':r(skull_len),'skull_width':r(skull_w),
             'cheek_width':r(cheek_w),'mouth_level_width':r(mouth_w),'neck_width':r(neck_w),
-            'reference':{'top_to_eye':1.04,'skull_length':2.01,'skull_width':1.33,'cheek_width':1.17,'mouth_level_width':1.10,'neck_width':0.85}}
+            **eline,
+            'reference':{'top_to_eye':1.04,'skull_length':2.01,'skull_width':1.33,'cheek_width':1.17,'mouth_level_width':1.10,'neck_width':0.85,'eline_upper':0.066,'eline_lower':0.039}}
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
