@@ -116,24 +116,47 @@ def head_fit(strength):
             w=a[max(0,b-k//2):b+k//2+1]; w=w[~np.isnan(w)]
             o[b]=w.mean() if len(w) else np.nan
         return o
-    dback=smooth(by1-by0); dfront=smooth(fy1-fy0); kw=smooth(hw1/hw0)
+    dback=smooth(by1-by0,11); dfront=smooth(fy1-fy0,11); kw=smooth(hw1/hw0,11)
     zc=z_low+(np.arange(nb)+0.5)*step
-    face=(zc<eye[2]+0.015)&(zc>eye[2]-0.078)
-    wfront=np.where(face,0.0,np.where(zc<=eye[2]-0.078,np.clip((eye[2]-0.078-zc)/0.012,0,1),1.0))
-    fade=np.clip((zc-z_low)/0.02,0,1)
-    for i in np.nonzero(W[:,2]>z_low)[0]:
-        b=zb[i]
-        if b<0 or b>=nb or np.isnan(fy0[b]): continue
-        x,y,_=W[i]; depth=max(by0[b]-fy0[b],1e-4)
-        t=min(max((y-fy0[b])/depth,0),1)
-        dy=(0 if np.isnan(dback[b]) else dback[b]*t*t)+(0 if np.isnan(dfront[b]) else dfront[b]*wfront[b]*(1-t)**2)
-        r=min(abs(x-cx0[b])/max(hw0[b],1e-4),1)
-        dx=0 if np.isnan(kw[b]) else (x-cx0[b])*(kw[b]-1)*r*r
-        d=np.array([dx,dy,0.0])*strength*fade[b]
+    ok=lambda a:~np.isnan(a)
+    I=lambda zz,a:float(np.interp(zz,zc[ok(a)],a[ok(a)])) if ok(a).any() else 0.0
+    face=lambda zz:eye[2]-0.078<zz<eye[2]+0.015
+    wfront=lambda zz:0.0 if face(zz) else (min(max((eye[2]-0.078-zz)/0.012,0),1) if zz<=eye[2]-0.078 else 1.0)
+    # Smooth lattice cage around the head: coarse control points cannot tear the surface.
+    hv=W[body_head]
+    lo_b=hv.min(0)-0.03; hi_b=hv.max(0)+0.03; lo_b[2]=z_low-0.02; size=hi_b-lo_b; ctr=(hi_b+lo_b)/2
+    lat=bpy.data.lattices.new('robin_head_fit_lattice')
+    lat.points_u,lat.points_v,lat.points_w=5,7,12
+    for ax in ('u','v','w'): setattr(lat,'interpolation_type_'+ax,'KEY_BSPLINE')
+    lob=bpy.data.objects.new('robin_head_fit_lattice',lat); bpy.context.scene.collection.objects.link(lob)
+    lob.location=ctr.tolist(); lob.scale=size.tolist()
+    moves=[]
+    for pt in lat.points:
+        c=np.array(pt.co); pw=ctr+c*size; zz=pw[2]
+        f=I(zz,fy0); bk=I(zz,by0); hw=max(I(zz,hw0),1e-3); cx=I(zz,cx0)
+        t=min(max((pw[1]-f)/max(bk-f,1e-3),0),1)
+        dy=I(zz,dback)*t*t+I(zz,dfront)*wfront(zz)*(1-t)**2
+        r=min(abs(pw[0]-cx)/hw,1)
+        dx=(pw[0]-cx)*(I(zz,kw)-1)*r*r
+        d=np.array([dx,dy,0.0])*strength*min(max((zz-z_low)/0.03,0),1)
         L=np.linalg.norm(d)
-        if L>0.025: d*=0.025/L
-        disp[i]=d
-    local=disp@np.linalg.inv(R).T
+        if L>0.03: d*=0.03/L
+        moves.append(L)
+        pt.co_deform=(c+d/size).tolist()
+    for m in body.modifiers: m.show_viewport=False
+    def evaluated():
+        bpy.context.view_layer.update()
+        e=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        a=np.empty(len(e.vertices)*3); e.vertices.foreach_get('co',a)
+        body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear(); return a.reshape(-1,3)
+    before=evaluated()
+    mod=body.modifiers.new('robin_head_fit','LATTICE'); mod.object=lob
+    after=evaluated()
+    body.modifiers.remove(mod); bpy.data.objects.remove(lob); bpy.data.lattices.remove(lat)
+    for m in body.modifiers: m.show_viewport=True
+    if before.shape!=(n,3): raise RuntimeError('head fit: unexpected evaluated vertex count')
+    local=after-before
+    disp=local@R.T
     key=body.shape_key_add(name='robin_head_fit',from_mix=False)
     key.data.foreach_set('co',(basis+local).ravel()); key.value=1.0
     return {'strength':strength,'max_move_cm':round(float(np.linalg.norm(disp,axis=1).max())*100,2),
