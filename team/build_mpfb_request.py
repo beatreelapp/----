@@ -55,8 +55,10 @@ def face_target(name,value):
         both=[face_target(side+name,value) for side in ('l-','r-')]
         if all(both): return both[0]+both[1]
     return None
-# Robin's chosen face (face tune run 3, variant D). Face tune variants are applied on top of it.
-DEFAULT_FACE={'nose-width1':-0.3,'nose-width2':-0.25,'nose-point-width':-0.25,'nose-flaring':-0.15,'nose-hump':0.2,'nose-greek':-0.3}
+# Robin's chosen face: nose = face tune run 3 variant D, proportions = run 5 variant G. Face tune variants go on top.
+DEFAULT_FACE={'nose-width1':-0.3,'nose-width2':-0.25,'nose-point-width':-0.25,'nose-flaring':-0.15,'nose-hump':0.2,'nose-greek':-0.3,
+    'head-age':0.6,'chin-height':0.4,'chin-prominent':0.45,'mouth-upperlip-volume':0.35,'mouth-lowerlip-volume':0.45,
+    'eye-height2':-0.3,'eye-corner2':0.3,'cheek-bones':0.45,'chin-width':-0.2,'head-oval':0.3}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 for name,value in face_plan.items():
     found=face_target(name,value)
