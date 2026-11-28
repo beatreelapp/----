@@ -30,7 +30,10 @@ prompt = (
     "Keep the face clearly feminine, slim but not gaunt, and the reference's age; never suggest masculine or older-looking changes. "
     "Allowed controls (values -1..1; eyebrows-trans-up/down, eye-trans-* accept 0..1): " + CONTROLS + ". "
     "Suggest only small changes (absolute value <= 0.3) where the difference is clearly visible. "
-    "Reply in Arabic, JSON only: {\"closest\": \"row name\", \"differences\": [3 short strings], "
+    + (("The user also asks: " + os.environ["REVIEW_QUESTION"].strip() + " Answer it precisely in the field "
+        "\"explanation\": per view (front, profile, three-quarter), say where and how much the shapes differ, which row is "
+        "best and why. ") if os.environ.get("REVIEW_QUESTION", "").strip() else "") +
+    "Reply in Arabic, JSON only: {\"closest\": \"row name\", \"differences\": [3 short strings], \"explanation\": \"text\", "
     "\"values\": {\"control\": number}, \"reasons\": {\"control\": \"short reason\"}, \"confidence\": \"low|medium|high\"}")
 body = json.dumps({"contents": [{"parts": [{"text": prompt},
                                            {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}}]}],
@@ -66,6 +69,7 @@ else:
     md = (f"### مراجعة Gemini ({review['model']}, ثقة: {review.get('confidence', '?')})\n"
           f"**الأقرب:** {review.get('closest', '?')}\n\n**الفروق:**\n" +
           "".join(f"- {d}\n" for d in review.get("differences", [])) +
+          (f"\n**الشرح:**\n{review['explanation']}\n" if review.get("explanation") else "") +
           "\n**القيم المقترحة (نصيحة فقط، لم تُطبَّق):**\n`" + ", ".join(f"{k}={v}" for k, v in clean.items()) + "`\n\n" +
           "".join(f"- {k}: {r}\n" for k, r in (review.get("reasons") or {}).items() if k in clean) +
           (f"\nرُفضت (خارج القواعد): `{review['values_rejected']}`\n" if review["values_rejected"] else ""))
