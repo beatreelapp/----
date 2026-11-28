@@ -417,6 +417,9 @@ def answer():
     note = handover_note(last_task, last_completed, saved_checkpoint or saved_artifact)
     parts = [{"text": note + "\n\nسجل المحادثة:\n" + "\n".join(history[-12:]) + "\nطلب المستخدم الآن:\n" + str(request.get("text", ""))}]
     recent = [f for f in previous_files if f["name"].lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".json"))][-3:]
+    # Speed: earlier pictures go to the model only when the message is about them or asks for work.
+    if not (REVIEW_INTENT.search(str(request.get("text") or "")) or EXECUTION_INTENT.search(str(request.get("text") or ""))):
+        recent = []
     attachments = {f["sha"]: f for f in recent + request.get("files", [])}
     total_inline = 0
     for file in attachments.values():
@@ -491,6 +494,9 @@ def answer():
         text = "استُخدم Gemini 3.1 Flash-Lite لتعذّر الاتصال بالنموذج المختار.\n\n" + text
     return source_notice + text, files
 
+REVIEW_INTENT = re.compile(
+    r"صورة|صور|الصور|شوف|انظر|أنظر|راجع|قارن|رأي|رايك|رأيك|قيّم|قيم|لاحظ|يشبه|المرجع|النتيجة|الوجه|الجسم|الأنف|العين|الشفاه|البشرة|"
+    r"\b(image|picture|photo|render|look|review|compare|opinion|reference|result)\b", re.I)
 EXECUTION_INTENT = re.compile(
     r"نفذ|نفّذ|طبق|طبّق|عدل|عدّل|غير|غيّر|اجعل|كبّر|كبر|صغّر|صغر|ابن|أنشئ|انشئ|صور|صوّر|ارسم|ارني|أرني|اعرض|معاين|زاوي|أمام|امام|جانب|خلف|نسخ|افحص|اكتشف|حرك|حرّك|"
     r"\b(render|build|apply|change|make|show|preview|front|side|back|inspect|copy|edit|adjust|increase|decrease)\b",
