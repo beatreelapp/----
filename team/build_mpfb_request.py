@@ -140,8 +140,10 @@ def head_fit(strength,mode='head'):
         t=min(max((pw[1]-f)/max(bk-f,1e-3),0),1)
         if mode=='chin':
             # Chin, jaw and neck only: skull, nose, lips and front widths stay.
-            wf=min(max((eye[2]-0.078-zz)/0.012,0),1); wb=min(max((eye[2]-0.03-zz)/0.03,0),1)
-            dy=I(zz,dback)*t*t*wb+I(zz,dfront)*wf*(1-t)**2; dx=0.0
+            # Front only (chin and jaw line). The back of the neck is never moved: moving it made a hump.
+            # Long, smooth ramps so nothing steps: in below the lower lip, out again down the neck.
+            wf=min(max((eye[2]-0.078-zz)/0.025,0),1)*min(max((zz-(eye[2]-0.16))/0.03,0),1)
+            dy=I(zz,dfront)*wf*(1-t)**3; dx=0.0
         else:
             dy=I(zz,dback)*t*t+I(zz,dfront)*wfront(zz)*(1-t)**2
             r=min(abs(pw[0]-cx)/hw,1)
