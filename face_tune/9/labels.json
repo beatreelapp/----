@@ -1,0 +1,7 @@
+{
+  "0": "",
+  "A": "head-scale-horiz=-0.15, head-back-scale-depth=0.25",
+  "B": "head-scale-horiz=-0.15, head-back-scale-depth=0.25, forehead-scale-vert=-0.2",
+  "C": "head-scale-horiz=-0.25, head-back-scale-depth=0.4, forehead-scale-vert=-0.3",
+  "D": "head-scale-horiz=-0.25, head-back-scale-depth=0.4, forehead-scale-vert=-0.3, head-oval=0.6"
+}
