@@ -60,14 +60,15 @@ def face_target(name,value):
 DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.95, 'forehead-scale-vert': -0.1, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
-if not 0<=head_fit_strength<=1: raise ValueError('head-fit must be 0..1')
+chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
+if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
     if not found: raise ValueError('Unknown face control: '+name)
     for path,w in found:
         if w: TargetService.load_target(body,str(path),weight=w)
     print('ROBIN: face',name,value,[p.name for p,_ in found])
-def head_fit(strength):
+def head_fit(strength,mode='head'):
     """Shape key that moves skull, chin/jaw and neck towards the outlines in refs/head_fit/contours.json.
     The front of the face (brow to lower lip) keeps its profile; widths change mostly at the sides."""
     import numpy as np
@@ -126,7 +127,7 @@ def head_fit(strength):
     hv=W[body_head]
     lo_b=hv.min(0)-0.03; hi_b=hv.max(0)+0.03; lo_b[2]=z_low-0.02; size=hi_b-lo_b; ctr=(hi_b+lo_b)/2
     lat=bpy.data.lattices.new('robin_head_fit_lattice')
-    lat.points_u,lat.points_v,lat.points_w=5,7,12
+    lat.points_u,lat.points_v,lat.points_w=(5,7,12) if mode=='head' else (5,9,22)
     for ax in ('u','v','w'): setattr(lat,'interpolation_type_'+ax,'KEY_BSPLINE')
     lob=bpy.data.objects.new('robin_head_fit_lattice',lat); bpy.context.scene.collection.objects.link(lob)
     lob.location=ctr.tolist(); lob.scale=size.tolist()
@@ -135,12 +136,17 @@ def head_fit(strength):
         c=np.array(pt.co); pw=ctr+c*size; zz=pw[2]
         f=I(zz,fy0); bk=I(zz,by0); hw=max(I(zz,hw0),1e-3); cx=I(zz,cx0)
         t=min(max((pw[1]-f)/max(bk-f,1e-3),0),1)
-        dy=I(zz,dback)*t*t+I(zz,dfront)*wfront(zz)*(1-t)**2
-        r=min(abs(pw[0]-cx)/hw,1)
-        dx=(pw[0]-cx)*(I(zz,kw)-1)*r*r
+        if mode=='chin':
+            # Chin, jaw and neck only: skull, nose, lips and front widths stay.
+            wf=min(max((eye[2]-0.078-zz)/0.012,0),1); wb=min(max((eye[2]-0.03-zz)/0.03,0),1)
+            dy=I(zz,dback)*t*t*wb+I(zz,dfront)*wf*(1-t)**2; dx=0.0
+        else:
+            dy=I(zz,dback)*t*t+I(zz,dfront)*wfront(zz)*(1-t)**2
+            r=min(abs(pw[0]-cx)/hw,1)
+            dx=(pw[0]-cx)*(I(zz,kw)-1)*r*r
         d=np.array([dx,dy,0.0])*strength*min(max((zz-z_low)/0.03,0),1)
-        L=np.linalg.norm(d)
-        if L>0.03: d*=0.03/L
+        L=np.linalg.norm(d); cap=0.03 if mode=='head' else 0.045
+        if L>cap: d*=cap/L
         moves.append(L)
         pt.co_deform=(c+d/size).tolist()
     for m in body.modifiers: m.show_viewport=False
@@ -157,11 +163,14 @@ def head_fit(strength):
     if before.shape!=(n,3): raise RuntimeError('head fit: unexpected evaluated vertex count')
     local=after-before
     disp=local@R.T
-    key=body.shape_key_add(name='robin_head_fit',from_mix=False)
+    key=body.shape_key_add(name='robin_'+mode+'_fit',from_mix=False)
     key.data.foreach_set('co',(basis+local).ravel()); key.value=1.0
-    return {'strength':strength,'max_move_cm':round(float(np.linalg.norm(disp,axis=1).max())*100,2),
+    return {'mode':mode,'strength':strength,'max_move_cm':round(float(np.linalg.norm(disp,axis=1).max())*100,2),
             'moved_vertices':int((np.linalg.norm(disp,axis=1)>0.0005).sum())}
 head_fit_info=head_fit(head_fit_strength) if head_fit_strength>0 else None
+if chin_fit_strength>0:
+    chin_info=head_fit(chin_fit_strength,'chin')
+    head_fit_info={'head':head_fit_info,'chin':chin_info}
 print('ROBIN: head fit',head_fit_info)
 bpy.context.view_layer.update()
 rig=HumanService.add_builtin_rig(body,'default',import_weights=True)
