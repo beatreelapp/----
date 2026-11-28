@@ -107,7 +107,7 @@ jobs:
               src = pathlib.Path("variants") / ("variant-" + item["name"])
               dst = run / item["name"]
               dst.mkdir(parents=True, exist_ok=True)
-              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "front.png", "side.png", "front_skin.png", "metrics.json", "face.json"):
+              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "robin_makeup.png", "front.png", "side.png", "front_skin.png", "metrics.json", "face.json"):
                   if (src / f).is_file():
                       shutil.copy(src / f, dst / f)
               labels[item["name"]] = ", ".join(f"{k}={v}" for k, v in json.loads(item["face"]).items())

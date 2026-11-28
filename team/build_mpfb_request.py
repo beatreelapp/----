@@ -57,11 +57,11 @@ def face_target(name,value):
     return None
 # Robin's chosen face (approved 28 Nov 2026, face tune run 30 variant 1): head L (natural female skull, ~18.4 x 14 cm,
 # cephalic index 76), mouth set back behind the E-line (mouth-trans-backward 0.4), no chin fit. Torso depth 0.1 + light belly 0.1 (run 31 variant 4) so the torso matches chest and hips. Variants go on top.
-DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4, 'torso-scale-depth': 0.1, 'stomach-pregnant': 0.1}
+DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4, 'torso-scale-depth': 0.1, 'stomach-pregnant': 0.1, 'skin-tone': 1.0, 'skin-gloss': 0.6}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
 # Skin look controls (0..1): skin-tone switches to the measured reference tone #D6A590, skin-gloss adds sheen, skin-freckles adds freckles.
-skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','skin-freckles')}
+skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','skin-freckles','skin-makeup')}
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
@@ -288,6 +288,99 @@ def skin_extras():
                 changed.append('freckles')
     return changed
 if any(skin_look.values()): print('ROBIN: skin look',skin_look,skin_extras() if skin_mat else 'no skin material')
+def makeup_layer(strength,size=2048):
+    """Paint freckles, blush and lip colour into an image in the skin's UV space (stays on the skin when she moves).
+    Regions come from the 3D face: nose bridge, cheeks (from the eye bones) and the mouth (from the midline profile)."""
+    import numpy as np, random
+    me=body.data; n=len(me.vertices); keys=me.shape_keys
+    def arr(block):
+        a=np.empty(n*3); block.data.foreach_get('co',a); return a.reshape(n,3)
+    mix=arr(keys.reference_key).copy()
+    for kb in keys.key_blocks:
+        if kb==keys.reference_key or kb.mute or kb.value==0: continue
+        mix+=(arr(kb)-arr(kb.relative_key))*kb.value
+    M=np.array(body.matrix_world); P=mix@M[:3,:3].T+M[:3,3]
+    mw=rig.matrix_world; eL=np.array(mw@rig.pose.bones['eye.L'].head); eR=np.array(mw@rig.pose.bones['eye.R'].head)
+    eye=(eL+eR)/2; half=abs(eL[0]-eR[0])/2
+    gid=body.vertex_groups['body'].index
+    skin_v=np.array([any(g.group==gid for g in v.groups) for v in me.vertices])
+    near=skin_v&(np.abs(P[:,0]-eye[0])<0.02)&(P[:,2]<eye[2]-0.02)&(P[:,2]>eye[2]-0.06)
+    tip=P[near][np.argmin(P[near][:,1])]
+    front=lambda x,z:P[skin_v&(np.abs(P[:,0]-x)<0.006)&(np.abs(P[:,2]-z)<0.006)][:,1].min()
+    g=lambda p,c,s:np.exp(-np.sum(((p-c)/s)**2,axis=1))
+    nose_c=np.array([eye[0],front(eye[0],eye[2]-0.018),eye[2]-0.018])
+    cheeks=[np.array([eye[0]+sx*half*1.05,front(eye[0]+sx*half*1.05,eye[2]-0.028),eye[2]-0.028]) for sx in (-1,1)]
+    mouth_z=tip[2]-0.021; mouth_c=np.array([eye[0],front(eye[0],mouth_z),mouth_z])
+    freck=np.maximum(g(P,nose_c,np.array([0.016,0.03,0.014])),np.maximum(g(P,cheeks[0],np.array([0.02,0.03,0.016])),g(P,cheeks[1],np.array([0.02,0.03,0.016]))))
+    blush=np.maximum(g(P,cheeks[0]+[0,0,-0.008],np.array([0.022,0.03,0.018])),g(P,cheeks[1]+[0,0,-0.008],np.array([0.022,0.03,0.018])))
+    lips=g(P,mouth_c,np.array([0.024,0.012,0.0085]))**2
+    for w in (freck,blush,lips): w[~skin_v]=0
+    me.calc_loop_triangles(); uv=me.uv_layers.active.data
+    img=np.zeros((size,size,4))
+    def comp(tri_uv,wv,rgb,alpha):
+        (u0,v0),(u1,v1),(u2,v2)=tri_uv*size
+        x0,x1=int(max(min(u0,u1,u2),0)),int(min(max(u0,u1,u2)+1,size)); y0,y1=int(max(min(v0,v1,v2),0)),int(min(max(v0,v1,v2)+1,size))
+        if x1<=x0 or y1<=y0: return
+        xs,ys=np.meshgrid(np.arange(x0,x1)+0.5,np.arange(y0,y1)+0.5)
+        den=(v1-v2)*(u0-u2)+(u2-u1)*(v0-v2)
+        if abs(den)<1e-12: return
+        a=((v1-v2)*(xs-u2)+(u2-u1)*(ys-v2))/den; b=((v2-v0)*(xs-u2)+(u0-u2)*(ys-v2))/den; c=1-a-b
+        inside=(a>=-0.01)&(b>=-0.01)&(c>=-0.01)
+        w=(a*wv[0]+b*wv[1]+c*wv[2])*alpha*inside
+        reg=img[y0:y1,x0:x1]
+        reg[...,:3]=reg[...,:3]*(1-w[...,None])+np.array(rgb)*w[...,None]
+        reg[...,3]=reg[...,3]+w*(1-reg[...,3])
+    tris=[t for t in me.loop_triangles if max(blush[list(t.vertices)].max(),lips[list(t.vertices)].max(),freck[list(t.vertices)].max())>0.02]
+    for t in tris:
+        tuv=np.array([uv[l].uv[:] for l in t.loops]); vs=list(t.vertices)
+        comp(tuv,blush[vs],(0.79,0.54,0.49),0.38*strength)
+        comp(tuv,lips[vs],(0.65,0.39,0.36),0.75*strength)
+    # Freckles: random dots placed on the 3D surface, drawn as small discs in UV space.
+    rnd=random.Random(7); drawn=0
+    for t in tris:
+        vs=list(t.vertices); wv=freck[vs]
+        if wv.max()<0.05: continue
+        p3=P[vs]; area3=np.linalg.norm(np.cross(p3[1]-p3[0],p3[2]-p3[0]))/2*1e6   # mm^2
+        tuv=np.array([uv[l].uv[:] for l in t.loops])*size
+        area_uv=abs(np.cross(tuv[1]-tuv[0],tuv[2]-tuv[0]))/2
+        px_per_mm=(area_uv/max(area3,1e-6))**0.5
+        expected=area3*0.06*wv.mean()
+        for _ in range(int(expected)+(1 if rnd.random()<expected%1 else 0)):
+            a,b=rnd.random(),rnd.random()
+            if a+b>1: a,b=1-a,1-b
+            cxy=tuv[0]+a*(tuv[1]-tuv[0])+b*(tuv[2]-tuv[0])
+            r=max(px_per_mm*rnd.uniform(0.5,1.2),0.8); op=rnd.uniform(0.35,0.8)*strength
+            x0,x1=int(max(cxy[0]-r-1,0)),int(min(cxy[0]+r+2,size)); y0,y1=int(max(cxy[1]-r-1,0)),int(min(cxy[1]+r+2,size))
+            xs,ys=np.meshgrid(np.arange(x0,x1)+0.5,np.arange(y0,y1)+0.5)
+            w=np.clip(1-np.hypot(xs-cxy[0],ys-cxy[1])/r,0,1)**0.6*op
+            reg=img[y0:y1,x0:x1]
+            reg[...,:3]=reg[...,:3]*(1-w[...,None])+np.array((0.73,0.47,0.36))*w[...,None]
+            reg[...,3]=reg[...,3]+w*(1-reg[...,3]); drawn+=1
+    rgb=np.where(img[...,3:4]>0,img[...,:3]/np.maximum(img[...,3:4],1e-6)*img[...,3:4],0)
+    out_img=np.concatenate([np.clip(img[...,:3],0,1),img[...,3:4]],axis=2)
+    im=bpy.data.images.new('robin_makeup',size,size,alpha=True); im.colorspace_settings.name='sRGB'
+    im.pixels.foreach_set(out_img.astype(np.float32).ravel())
+    im.filepath_raw=str(out/'robin_makeup.png'); im.file_format='PNG'; im.save(); im.pack()
+    # Layer the image over the skin colour, right after the warm tint (the path that reaches the render).
+    hooked=0
+    def walk(tree,seen):
+        nonlocal hooked
+        if tree is None or tree in seen: return
+        seen.add(tree)
+        for n in list(tree.nodes):
+            if n.type=='GROUP': walk(n.node_tree,seen)
+        for mixn in [n for n in tree.nodes if n.type=='MIX_RGB' and n.blend_type=='MULTIPLY' and tuple(round(c,2) for c in n.inputs['Color2'].default_value[:3])==tuple(round(c,2) for c in WARM[:3])]:
+            src=mixn.outputs['Color']; outs=[l.to_socket for l in tree.links if l.from_socket==src and l.to_node.name!='robin_freckles']
+            tex=tree.nodes.new('ShaderNodeTexImage'); tex.image=im; tex.interpolation='Cubic'
+            uvn=tree.nodes.new('ShaderNodeUVMap'); tree.links.new(uvn.outputs['UV'],tex.inputs['Vector'])
+            lay=tree.nodes.new('ShaderNodeMixRGB'); lay.blend_type='MIX'; lay.name='robin_makeup_layer'
+            tree.links.new(tex.outputs['Alpha'],lay.inputs['Fac']); tree.links.new(src,lay.inputs['Color1']); tree.links.new(tex.outputs['Color'],lay.inputs['Color2'])
+            for o in outs:
+                if o.node!=lay: tree.links.new(lay.outputs['Color'],o)
+            hooked+=1
+    walk(skin_mat.node_tree,set())
+    return {'freckles':drawn,'triangles':len(tris),'hooked':hooked}
+if skin_look['skin-makeup'] and skin_mat: print('ROBIN: makeup',makeup_layer(skin_look['skin-makeup']))
 print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
