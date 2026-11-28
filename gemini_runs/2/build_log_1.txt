@@ -1,0 +1,147 @@
+Blender 4.3.2 (hash 32f5fdce0a0a built 2024-12-17 01:31:14)
+OBJ import of 'base.obj' took 13.69 ms
+OBJ import of 'high-poly.obj' took 1.82 ms
+Saved: '/home/runner/work/----/----/gemini_runs/2/front.png'
+Time: 00:04.86 (Saving: 00:00.12)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/side.png'
+Time: 00:00.88 (Saving: 00:00.04)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/back.png'
+Time: 00:01.14 (Saving: 00:00.04)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/face.png'
+Time: 00:01.68 (Saving: 00:00.10)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/face_look.png'
+Time: 00:01.79 (Saving: 00:00.12)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/face_blink.png'
+Time: 00:01.77 (Saving: 00:00.12)
+
+Saved: '/home/runner/work/----/----/gemini_runs/2/face_jaw.png'
+Time: 00:01.73 (Saving: 00:00.11)
+
+Fra:1 Mem:40.60M (Peak 52.87M) | Time:00:00.01 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Synchronizing object | Human.high-poly
+Fra:1 Mem:40.83M (Peak 52.87M) | Time:00:00.01 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Synchronizing object | Robin | MPFB body
+Fra:1 Mem:44.99M (Peak 52.87M) | Time:00:00.05 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Initializing
+Fra:1 Mem:36.35M (Peak 52.87M) | Time:00:00.05 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Waiting for render to start
+Fra:1 Mem:36.35M (Peak 52.87M) | Time:00:00.05 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Loading render kernels (may take a few minutes the first time)
+Fra:1 Mem:36.35M (Peak 52.87M) | Time:00:00.05 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Updating Scene
+Fra:1 Mem:36.35M (Peak 52.87M) | Time:00:00.05 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Updating Shaders
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.05 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Procedurals
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.05 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Background
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.05 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Camera
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Meshes Flags
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects | Copying Transformations to device
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects | Applying Static Transformations
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Particle Systems
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Particle Systems | Copying Particles to device
+Fra:1 Mem:36.52M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Meshes
+Fra:1 Mem:36.96M (Peak 52.87M) | Time:00:00.06 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Mesh | Computing attributes
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.06 | Mem:0.10M, Peak:0.10M | Scene, ViewLayer | Updating Mesh | Copying Attributes to device
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.06 | Mem:2.14M, Peak:2.14M | Scene, ViewLayer | Updating Geometry BVH base 1/1 | Building BVH
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.06 | Mem:2.96M, Peak:2.96M | Scene, ViewLayer | Updating Geometry BVH base 1/1 | Building BVH 0%
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.08 | Mem:3.94M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Building
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.08 | Mem:3.94M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Building BVH
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.08 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Copying BVH to device
+Fra:1 Mem:39.01M (Peak 52.87M) | Time:00:00.08 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Mesh | Computing normals
+Fra:1 Mem:40.00M (Peak 52.87M) | Time:00:00.08 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Mesh | Copying Mesh to device
+Fra:1 Mem:40.00M (Peak 52.87M) | Time:00:00.08 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Objects Flags
+Fra:1 Mem:40.00M (Peak 52.87M) | Time:00:00.08 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Primitive Offsets
+Fra:1 Mem:40.00M (Peak 52.87M) | Time:00:00.08 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images
+Fra:1 Mem:40.00M (Peak 52.87M) | Time:00:00.08 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images | Loading sss.png
+Fra:1 Mem:56.00M (Peak 56.00M) | Time:00:00.10 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images | Loading green_eye.png
+Fra:1 Mem:60.02M (Peak 60.02M) | Time:00:00.16 | Mem:9.06M, Peak:9.06M | Scene, ViewLayer | Updating Images | Loading young_lightskinned_female_diffuse2.png
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.06M, Peak:41.06M | Scene, ViewLayer | Updating Camera Volume
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.06M, Peak:41.06M | Scene, ViewLayer | Updating Lookup Tables
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Lights
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Lights | Computing tree
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Integrator
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Film
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.06M, Peak:41.15M | Scene, ViewLayer | Updating Lookup Tables
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Baking
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Device | Writing constant memory
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Loading denoising kernels (may take a few minutes the first time)
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.26 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Sample 0/16
+Fra:1 Mem:102.12M (Peak 102.12M) | Time:00:01.13 | Remaining:00:13.05 | Mem:67.25M, Peak:67.25M | Scene, ViewLayer | Sample 1/16
+Fra:1 Mem:113.11M (Peak 129.59M) | Time:00:18.28 | Mem:67.25M, Peak:67.25M | Scene, ViewLayer | Sample 16/16
+Fra:1 Mem:113.11M (Peak 129.59M) | Time:00:18.28 | Mem:67.25M, Peak:67.25M | Scene, ViewLayer | Finished
+Saved: '/home/runner/work/----/----/gemini_runs/2/face_skin.png'
+Time: 00:18.33 (Saving: 00:00.04)
+
+Fra:1 Mem:40.61M (Peak 40.61M) | Time:00:00.01 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Synchronizing object | Robin | MPFB body
+Fra:1 Mem:40.61M (Peak 40.61M) | Time:00:00.01 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Synchronizing object | Human.high-poly
+Fra:1 Mem:44.99M (Peak 46.22M) | Time:00:00.03 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Initializing
+Fra:1 Mem:36.35M (Peak 46.22M) | Time:00:00.03 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Waiting for render to start
+Fra:1 Mem:36.35M (Peak 46.22M) | Time:00:00.03 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Loading render kernels (may take a few minutes the first time)
+Fra:1 Mem:36.35M (Peak 46.22M) | Time:00:00.03 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Updating Scene
+Fra:1 Mem:36.35M (Peak 46.22M) | Time:00:00.03 | Mem:0.00M, Peak:0.00M | Scene, ViewLayer | Updating Shaders
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Procedurals
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Background
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Camera
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Meshes Flags
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects | Copying Transformations to device
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Objects | Applying Static Transformations
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Particle Systems
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Particle Systems | Copying Particles to device
+Fra:1 Mem:36.52M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Meshes
+Fra:1 Mem:36.96M (Peak 46.22M) | Time:00:00.03 | Mem:0.09M, Peak:0.09M | Scene, ViewLayer | Updating Mesh | Computing attributes
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.03 | Mem:0.10M, Peak:0.10M | Scene, ViewLayer | Updating Mesh | Copying Attributes to device
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.03 | Mem:2.14M, Peak:2.14M | Scene, ViewLayer | Updating Geometry BVH base 1/1 | Building BVH
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.03 | Mem:2.96M, Peak:2.96M | Scene, ViewLayer | Updating Geometry BVH base 1/1 | Building BVH 0%
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.04 | Mem:3.94M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Building
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.04 | Mem:3.94M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Building BVH
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.04 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Scene BVH | Copying BVH to device
+Fra:1 Mem:39.01M (Peak 46.22M) | Time:00:00.04 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Mesh | Computing normals
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:4.07M, Peak:4.76M | Scene, ViewLayer | Updating Mesh | Copying Mesh to device
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Objects Flags
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Primitive Offsets
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images | Loading sss.png
+Fra:1 Mem:40.00M (Peak 46.22M) | Time:00:00.04 | Mem:5.06M, Peak:5.06M | Scene, ViewLayer | Updating Images | Loading green_eye.png
+Fra:1 Mem:60.02M (Peak 60.02M) | Time:00:00.06 | Mem:9.06M, Peak:9.06M | Scene, ViewLayer | Updating Images | Loading young_lightskinned_female_diffuse2.png
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.06M, Peak:41.06M | Scene, ViewLayer | Updating Camera Volume
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.06M, Peak:41.06M | Scene, ViewLayer | Updating Lookup Tables
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Lights
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Lights | Computing tree
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Integrator
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Film
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.06M, Peak:41.15M | Scene, ViewLayer | Updating Lookup Tables
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Baking
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Updating Device | Writing constant memory
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Loading denoising kernels (may take a few minutes the first time)
+Fra:1 Mem:76.02M (Peak 76.02M) | Time:00:00.15 | Mem:41.15M, Peak:41.15M | Scene, ViewLayer | Sample 0/16
+Fra:1 Mem:107.34M (Peak 107.34M) | Time:00:00.52 | Remaining:00:05.55 | Mem:72.47M, Peak:72.47M | Scene, ViewLayer | Sample 1/16
+Fra:1 Mem:120.53M (Peak 140.30M) | Time:00:14.66 | Mem:72.47M, Peak:72.47M | Scene, ViewLayer | Sample 16/16
+Fra:1 Mem:120.53M (Peak 140.30M) | Time:00:14.66 | Mem:72.47M, Peak:72.47M | Scene, ViewLayer | Finished
+Saved: '/home/runner/work/----/----/gemini_runs/2/front_skin.png'
+Time: 00:14.71 (Saving: 00:00.05)
+
+Log config does not exist. Creating empty template.
+Will rewrite log config /tmp/tmp.iSoBXwXEvL/config/mpfb/config/log_levels.json
+[WARN ] services.locationservice ...............: User home directory does not exist /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb
+[INFO ] services.locationservice ...............: Not adding link to MakeHuman user data, since neither explicit path nor auto-discovery is set in preferences.
+[INFO ] services.locationservice ...............: Creating relevant directory: /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb
+[INFO ] services.locationservice ...............: Creating relevant directory: /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/data
+[INFO ] services.locationservice ...............: Creating relevant directory: /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/config
+[INFO ] services.locationservice ...............: Creating relevant directory: /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/cache
+[INFO ] services.locationservice ...............: Creating relevant directory: /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/logs
+[INFO ] mpfb.init ..............................: Build info FROM_SOURCE
+[INFO ] mpfb.init ..............................: Online access preference is not enabled. Not checking if MakeHuman is online.
+[INFO ] mpfb.init ..............................: MPFB initialization has finished.
+ROBIN: system assets pack installed in /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/data
+ROBIN: eyes /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/data/eyes/high-poly/high-poly.mhclo material /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/data/eyes/materials/green.mhmat groups ['eye.L', 'orbicularis03.L', 'eye.R', 'orbicularis03.R', 'oculi01.L', 'oculi01.R']
+ROBIN: skins available ['middleage_african_female', 'middleage_african_male', 'middleage_asian_female', 'middleage_asian_male', 'middleage_caucasian_female', 'middleage_caucasian_male', 'old_african_female', 'old_african_male', 'old_asian_female', 'old_asian_male', 'old_caucasian_female', 'old_caucasian_male', 'toon01', 'young_african_female', 'young_african_male', 'young_asian_female', 'young_asian_male', 'young_caucasian_female', 'young_caucasian_female2', 'young_caucasian_female_special_suit', 'young_caucasian_male', 'young_caucasian_male2', 'young_caucasian_male_special_suit']
+ROBIN: warm tint on young_lightskinned_female_diffuse2.png
+ROBIN: warm tint on sss.png
+ROBIN: warm tint applied to 2 textures
+ROBIN: skin /tmp/tmp.iSoBXwXEvL/config/extensions/.user/blender_org/mpfb/data/skins/young_caucasian_female2/young_caucasian_female2.mhmat
+Info: Saved "Robin_MPFB_Base.blend"
+ROBIN: motion test renders done (saved .blend stays in rest pose)
+ROBIN: skin renders done
+
+Blender quit
+

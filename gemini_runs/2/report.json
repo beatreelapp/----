@@ -1,0 +1,12 @@
+{
+  "task": "Make the skin darker and warmer to match the face reference (measured forehead RGB 197,147,129; ours is 230,211,203). In the warm tint code: change WARM=(1.0, 0.74, 0.58, 1.0) to WARM=(0.86, 0.59, 0.48, 1.0) and change the MixRGB Fac default_value from 0.6 to 1.0. Change nothing else.",
+  "attempts": [
+    {
+      "attempt": 1,
+      "model": "gemini-3.7-flash",
+      "note": "Darken and warm the skin tone by updating the warm tint color tuple and mix factor.",
+      "result": "ok"
+    }
+  ],
+  "status": "ok"
+}
