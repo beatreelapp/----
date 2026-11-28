@@ -55,7 +55,9 @@ def face_target(name,value):
         both=[face_target(side+name,value) for side in ('l-','r-')]
         if all(both): return both[0]+both[1]
     return None
-face_plan=json.loads(os.environ.get('ROBIN_FACE') or '{}')
+# Robin's chosen face (face tune run 3, variant D). Face tune variants are applied on top of it.
+DEFAULT_FACE={'nose-width1':-0.3,'nose-width2':-0.25,'nose-point-width':-0.25,'nose-flaring':-0.15,'nose-hump':0.2,'nose-greek':-0.3}
+face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 for name,value in face_plan.items():
     found=face_target(name,value)
     if not found: raise ValueError('Unknown face control: '+name)
@@ -178,8 +180,8 @@ for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),
     scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
 head_pts=[p for p in pts if p.z>head_lo+0.3*(hi.z-head_lo)]
 tip=min(head_pts,key=lambda p:p.y)
-nose_c=Vector((center.x,tip.y+0.035,tip.z+0.005))
-cam.data.ortho_scale=0.13
+nose_c=Vector((center.x,tip.y,tip.z+0.01))
+cam.data.ortho_scale=0.16
 cam.location=nose_c+Vector((-4,0,0)); cam.rotation_euler=(nose_c-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_nose_side_skin.png'); bpy.ops.render.render(write_still=True)
 cam.data.ortho_scale=(hi.z-head_lo)*1.1
