@@ -59,12 +59,87 @@ def face_target(name,value):
 # measured ratios; jaw/neck, nose/lips and slim face from runs 10-13). Face tune variants go on top.
 DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.95, 'forehead-scale-vert': -0.1, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
+head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
+if not 0<=head_fit_strength<=1: raise ValueError('head-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
     if not found: raise ValueError('Unknown face control: '+name)
     for path,w in found:
         if w: TargetService.load_target(body,str(path),weight=w)
     print('ROBIN: face',name,value,[p.name for p,_ in found])
+def head_fit(strength):
+    """Shape key that moves skull, chin/jaw and neck towards the outlines in refs/head_fit/contours.json.
+    The front of the face (brow to lower lip) keeps its profile; widths change mostly at the sides."""
+    import numpy as np
+    ref=json.loads(pathlib.Path('refs/head_fit/contours.json').read_text())
+    me=body.data; n=len(me.vertices); keys=me.shape_keys
+    def arr(block):
+        a=np.empty(n*3); block.data.foreach_get('co',a); return a.reshape(n,3)
+    basis=arr(keys.reference_key); mix=basis.copy()
+    for kb in keys.key_blocks:
+        if kb==keys.reference_key or kb.mute or kb.value==0: continue
+        mix+=(arr(kb)-arr(kb.relative_key))*kb.value
+    M=np.array(body.matrix_world); R=M[:3,:3]; T=M[:3,3]
+    W=mix@R.T+T
+    gid={g.name:g.index for g in body.vertex_groups}
+    member=lambda name:np.array([any(g.group==gid[name] for g in v.groups) for v in me.vertices])
+    is_body=member('body')
+    eye=(W[member('joint-l-eye')].mean(0)+W[member('joint-r-eye')].mean(0))/2
+    top=W[is_body,2].max()
+    out={}
+    disp=np.zeros((n,3))
+    side,front=ref['side'],ref['front']
+    s_side=(top-eye[2])/(side['eye_y']-side['top_y']); s_front=(top-eye[2])/(front['eye_y']-front['top_y'])
+    z_low=eye[2]-(380-side['eye_y'])*s_side
+    step=0.002
+    zb=np.floor((W[:,2]-z_low)/step).astype(int)
+    body_head=is_body&(W[:,2]>z_low)
+    nb=int((top-z_low)/step)+2
+    fy0=np.full(nb,np.nan); by0=fy0.copy(); hw0=fy0.copy(); cx0=fy0.copy()
+    for b in range(nb):
+        sel=body_head&(zb==b)
+        if sel.sum()<4: continue
+        ys=W[sel,1]; xs=W[sel,0]
+        fy0[b],by0[b]=ys.min(),ys.max(); hw0[b]=(xs.max()-xs.min())/2; cx0[b]=(xs.max()+xs.min())/2
+    fy1=np.full(nb,np.nan); by1=fy1.copy(); hw1=fy1.copy()
+    for b in range(nb):
+        z=z_low+(b+0.5)*step
+        rs=str(int(round(side['eye_y']+(eye[2]-z)/s_side))); rf=str(int(round(front['eye_y']+(eye[2]-z)/s_front)))
+        if rs in side['rows']:
+            x0,x1=side['rows'][rs]
+            fy1[b]=eye[1]-(x1-side['eye_x'])*s_side; by1[b]=eye[1]-(x0-side['eye_x'])*s_side
+        if rf in front['rows']:
+            x0,x1=front['rows'][rf]; hw1[b]=(x1-x0)/2*s_front
+    def smooth(a,k=7):
+        o=a.copy()
+        for b in range(len(a)):
+            w=a[max(0,b-k//2):b+k//2+1]; w=w[~np.isnan(w)]
+            o[b]=w.mean() if len(w) else np.nan
+        return o
+    dback=smooth(by1-by0); dfront=smooth(fy1-fy0); kw=smooth(hw1/hw0)
+    zc=z_low+(np.arange(nb)+0.5)*step
+    face=(zc<eye[2]+0.015)&(zc>eye[2]-0.078)
+    wfront=np.where(face,0.0,np.where(zc<=eye[2]-0.078,np.clip((eye[2]-0.078-zc)/0.012,0,1),1.0))
+    fade=np.clip((zc-z_low)/0.02,0,1)
+    for i in np.nonzero(W[:,2]>z_low)[0]:
+        b=zb[i]
+        if b<0 or b>=nb or np.isnan(fy0[b]): continue
+        x,y,_=W[i]; depth=max(by0[b]-fy0[b],1e-4)
+        t=min(max((y-fy0[b])/depth,0),1)
+        dy=(0 if np.isnan(dback[b]) else dback[b]*t*t)+(0 if np.isnan(dfront[b]) else dfront[b]*wfront[b]*(1-t)**2)
+        r=min(abs(x-cx0[b])/max(hw0[b],1e-4),1)
+        dx=0 if np.isnan(kw[b]) else (x-cx0[b])*(kw[b]-1)*r*r
+        d=np.array([dx,dy,0.0])*strength*fade[b]
+        L=np.linalg.norm(d)
+        if L>0.025: d*=0.025/L
+        disp[i]=d
+    local=disp@np.linalg.inv(R).T
+    key=body.shape_key_add(name='robin_head_fit',from_mix=False)
+    key.data.foreach_set('co',(basis+local).ravel()); key.value=1.0
+    return {'strength':strength,'max_move_cm':round(float(np.linalg.norm(disp,axis=1).max())*100,2),
+            'moved_vertices':int((np.linalg.norm(disp,axis=1)>0.0005).sum())}
+head_fit_info=head_fit(head_fit_strength) if head_fit_strength>0 else None
+print('ROBIN: head fit',head_fit_info)
 bpy.context.view_layer.update()
 rig=HumanService.add_builtin_rig(body,'default',import_weights=True)
 if not rig or not body.find_armature(): raise RuntimeError('Missing weighted rig')
@@ -242,4 +317,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info},indent=2))
