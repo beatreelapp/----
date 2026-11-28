@@ -347,10 +347,14 @@ def face_ratios():
     def front_min(k0,k1):
         ks=[k for k in range(k0,k1+1) if k in bins]
         k=min(ks,key=lambda k:bins[k]); return k*0.2,(bins[k]-tipp.y)*100
-    pz,py=front_min(18,last if last else 35); uz,uy=front_min(6,11); lz,ly=front_min(11,17)
+    # Chin point of the E-line = where a line from the nose tip touches the chin (smallest backward slope).
+    chin_ks=[k for k in range(15,(last or 35)+1) if k in bins]
+    kp=min(chin_ks,key=lambda k:(bins[k]-tipp.y)/(k*0.002))
+    pz,py=kp*0.2,(bins[kp]-tipp.y)*100; uz,uy=front_min(6,11); lz,ly=front_min(11,17)
     Lline=(pz**2+py**2)**0.5
     behind=lambda z,y:((-py)*z-(pz)*(-y))/Lline/Lline
-    eline={'eline_upper':round(behind(uz,uy),3),'eline_lower':round(behind(lz,ly),3),'eline_length_cm':round(Lline,2)}
+    eline={'eline_upper':round(behind(uz,uy),3),'eline_lower':round(behind(lz,ly),3),'eline_length_cm':round(Lline,2),
+           'midline_profile_cm':[[round(k*0.2,1),round((bins[k]-tipp.y)*100,2)] for k in range(0,(last or 35)+1) if k in bins]}
     return {'H_cm':round(H*100,2),'top_to_eye':r(top-ez),'skull_length':r(skull_len),'skull_width':r(skull_w),
             'cheek_width':r(cheek_w),'mouth_level_width':r(mouth_w),'neck_width':r(neck_w),
             **eline,
