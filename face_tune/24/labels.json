@@ -1,0 +1,6 @@
+{
+  "D": "head-back-scale-depth=0.1, forehead-scale-vert=-0.3, chin-fit=0.7",
+  "P": "head-back-scale-depth=0.1, forehead-scale-vert=-0.3, chin-fit=0.7, mouth-trans-backward=0.3",
+  "Q": "head-back-scale-depth=0.1, forehead-scale-vert=-0.3, chin-fit=0.7, mouth-trans-backward=0.5, mouth-scale-depth=-0.3",
+  "R": "head-back-scale-depth=0.1, forehead-scale-vert=-0.3, chin-fit=0.7, mouth-trans-backward=0.7, mouth-scale-depth=-0.5"
+}
