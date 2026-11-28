@@ -148,6 +148,7 @@ def head_fit(strength,mode='head'):
         L=np.linalg.norm(d); cap=0.03 if mode=='head' else 0.045
         if L>cap: d*=cap/L
         moves.append(L)
+        if mode=='chin' and len(moves)%40==1: print('ROBIN: dbg',round(zz-eye[2],3),round(z_low-eye[2],3),round(top-eye[2],3),'t',round(t,2),'dback',round(I(zz,dback),4),'dfront',round(I(zz,dfront),4),'d',d)
         pt.co_deform=(c+d/size).tolist()
     print('ROBIN: fit',mode,'lattice max move cm',round(max(moves)*100,2),'targets', int(np.sum(~np.isnan(dback))),int(np.sum(~np.isnan(dfront))))
     shown={m.name:m.show_viewport for m in body.modifiers}
