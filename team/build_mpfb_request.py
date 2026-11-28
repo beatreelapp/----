@@ -53,7 +53,7 @@ skins=sorted(AssetService.list_mhmat_assets('skins'),key=str)
 print('ROBIN: skins available',[f.stem for f in skins])
 def skin_rank(f):
     n=str(f).lower()
-    return (not ('female' in n and 'caucasian' in n), 'young' not in n, 'middleage' in n or 'old' in n, n)
+    return (not ('female' in n and 'caucasian' in n), 'young' not in n, 'female2' not in n, 'special' in n, n)
 if not skins: raise RuntimeError('No skins in the system assets pack')
 skin=sorted(skins,key=skin_rank)[0]
 HumanService.set_character_skin(str(skin),body,skin_type='ENHANCED_SSS')
@@ -121,9 +121,9 @@ scene.render.threads_mode='AUTO'
 scene.render.resolution_x=scene.render.resolution_y=600
 scene.cycles.use_denoising=True
 world=scene.world or bpy.data.worlds.new('World'); scene.world=world; world.use_nodes=True
-bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.55,0.58,1); bg.inputs[1].default_value=0.6
+bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.55,0.58,1); bg.inputs[1].default_value=0.45
 bpy.ops.object.light_add(type='AREA',location=(center.x-1.2,center.y-2.5,hi.z+0.3)); key=bpy.context.object
-key.data.energy=900; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
+key.data.energy=350; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_skin.png'); bpy.ops.render.render(write_still=True)
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
