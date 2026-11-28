@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -546,49 +546,51 @@ def make_lashes(amount):
                 prev=h
         pts=sorted(pts,key=lambda p:p[0]*side)
         return np.array(pts)
+    LMm=lid_margins()
     for side,bone in ((1,'eye.L'),(-1,'eye.R')):
         ec=np.array(mw@rig.pose.bones[bone].head)
+        if bone not in LMm: info[bone]='lid loop not found'; continue
         for upper in (True,False):
-            R=margin(ec,side,upper)
-            if len(R)<6: info[bone+('_up' if upper else '_low')]='margin not found (%d)'%len(R); continue
+            loopv=LMm[bone]['upper' if upper else 'lower']; R=LMm[bone]['P'][loopv]
             seg=np.r_[0,np.cumsum(np.linalg.norm(np.diff(R,axis=0),axis=1))]; ts=seg/seg[-1]
             inner=R[0]; outer=R[-1]; ax=(outer-inner)/np.linalg.norm(outer-inner)
-            ps=R; vid=[int(skin_ids[np.argmin(np.linalg.norm(P[skin_ids]-x,axis=1))]) for x in R]
-            info[bone+('_up' if upper else '_low')+'_margin_pts']=len(R)
+            info[bone+('_up' if upper else '_low')+'_loop']=len(loopv)
+            skip=0.10 if upper else 0.14          # no lashes next to the nose (lacrimal part of the lid)
             nl=int((150 if upper else 45)*amount); made=0
             clump_dir=None
             for k in range(nl):
-                s_=min(max((k+rnd.random())/nl,0.03),0.97)
-                if not upper and s_<0.12: continue
-                root=np.array([np.interp(s_,ts,ps[:,j]) for j in range(3)])
-                wv=vid[min(int(np.searchsorted(ts,s_)),len(vid)-1)]
-                out_n=root-ec; out_n/=np.linalg.norm(out_n)          # straight out from the eyeball centre
+                s_=skip+(0.985-skip)*(k+rnd.random())/nl
+                m=np.array([np.interp(s_,ts,R[:,j]) for j in range(3)])
+                wv=loopv[int(np.argmin(np.abs(ts-s_)))]
+                out_n=m-ec; out_n/=np.linalg.norm(out_n)
                 vert=np.array([0,0,1.0 if upper else -1.0])
-                row=rnd.randint(0,4 if upper else 2)                  # lashes sit in 5-6 rows (upper), 3-4 (lower) on the margin
-                root=root+vert*(0.15+0.18*row)/1000-out_n*0.0004       # planted: base starts inside the lid margin
-                vert=np.array([0,0,1.0 if upper else -1.0])
+                exit_p=m-out_n*rnd.uniform(0,0.45)/1000            # rows spread over the margin, front edge backwards
+                base_p=exit_p+vert*(1.1 if upper else 0.7)/1000      # planted: the root runs up inside the lid
                 if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
                 else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
                 d=out_n+vert*0.12+ax*(0.2*(s_-0.4))
                 if upper and k%5==0: clump_dir=d+np.array([rnd.gauss(0,0.06) for _ in range(3)])
                 if upper and clump_dir is not None: d=d*0.45+clump_dir*0.55
                 d=d/np.linalg.norm(d)
-                width=rnd.uniform(0.13,0.17)/1000*(1 if upper else 0.8); segs=6; bi=len(verts); p=root.copy()
-                # Each lash is a thin 3-sided tube (looks the same from every angle; flat ribbons turned white at grazing view)
-                ref_v=ax if abs(np.dot(ax,d))<0.9 else np.array([0,0,1.0])
-                for sg in range(segs+1):
-                    f=sg/segs; r=width/2*(1-0.85*f)
-                    u=np.cross(d,ref_v); u/=np.linalg.norm(u); v2=np.cross(d,u)
+                width=rnd.uniform(0.13,0.17)/1000*(1 if upper else 0.8); segs=6; bi=len(verts)
+                line=[base_p,exit_p]; p=exit_p.copy()
+                for sg in range(segs):
+                    d=d+vert*(0.30 if upper else 0.12)/segs*2; d/=np.linalg.norm(d); p=p+d*Lm/segs; line.append(p.copy())
+                # Each lash is a thin 3-sided tube (looks the same from every angle)
+                for li,pt in enumerate(line):
+                    tdir=line[min(li+1,len(line)-1)]-line[max(li-1,0)]; tdir/=np.linalg.norm(tdir)
+                    ref_v=ax if abs(np.dot(ax,tdir))<0.9 else np.array([0,0,1.0])
+                    u=np.cross(tdir,ref_v); u/=np.linalg.norm(u); v2=np.cross(tdir,u)
+                    f=max(0,li-1)/segs; r=width/2*(1-0.85*f)
                     for kk in range(3):
-                        an=2*math.pi*kk/3; verts.append(tuple(p+(u*math.cos(an)+v2*math.sin(an))*r))
-                    curl=(0.30 if upper else 0.12)
-                    d=d+vert*curl/segs*2; d/=np.linalg.norm(d); p=p+d*Lm/segs
+                        an=2*math.pi*kk/3; verts.append(tuple(pt+(u*math.cos(an)+v2*math.sin(an))*r))
+                segs=len(line)-1
                 for sg in range(segs):
                     for kk in range(3):
                         a0=bi+3*sg+kk; a1=bi+3*sg+(kk+1)%3; faces.append((a0,a1,a1+3,a0+3))
                 c=up_col if upper else lo_col; vary=rnd.uniform(0.85,1.15)
                 cols+=[tuple(min(x*vary,1) for x in c)+(1.0,)]*(3*(segs+1))
-                weights.append((wv,3*(segs+1))); roots.append(bi); made+=1
+                weights.append((wv,3*(segs+1))); roots.append(bi+3); made+=1
             info[bone+('_up' if upper else '_low')]=made
     if not faces: return None,info
     lm=bpy.data.meshes.new('Robin lashes'); lm.from_pydata(verts,[],faces); lm.update()
@@ -661,6 +663,32 @@ def lid_margins():
         up,lo=(pa,pb) if P[pa][:,2].mean()>P[pb][:,2].mean() else (pb,pa)
         out['eye.L' if side==1 else 'eye.R']={'upper':up,'lower':lo,'P':P}
     return out
+def thicken_lid_margins(amount):
+    """Shape key that makes the lid margins thicker (up to 0.8 mm), so the skin closes around the lash roots.
+    Only front-facing skin within 2.5 mm of the front margin loop moves, along its normal; the rig is untouched."""
+    import numpy as np
+    LMm=lid_margins(); me=body.data
+    loop_pts=np.concatenate([v['P'][v['upper']+v['lower']] for v in LMm.values()])
+    P=list(LMm.values())[0]['P']
+    gid=body.vertex_groups['body'].index
+    skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+    nrm=np.array([tuple(body.matrix_world.to_3x3()@v.normal) for v in me.vertices])
+    near=np.nonzero(skin&(np.abs(P[:,2]-loop_pts[:,2].mean())<0.03))[0]
+    dist=np.array([np.min(np.linalg.norm(loop_pts-P[i],axis=1)) for i in near])
+    w=np.clip(1-dist/0.0025,0,1)**1.5
+    front=-nrm[near][:,1]>0.15
+    w=w*front
+    if not body.data.shape_keys: body.shape_key_add(name='Basis',from_mix=False)
+    kb=body.shape_key_add(name='robin_lid_margin_thick',from_mix=False)
+    ref=body.data.shape_keys.reference_key
+    Mi=np.array(body.matrix_world.inverted().to_3x3())
+    moved=0
+    for i,wi in zip(near,w):
+        if wi<=0: continue
+        dv=Mi@(nrm[i]*0.0008*amount*wi)
+        kb.data[i].co=ref.data[i].co+Vector(dv); moved+=1
+    kb.value=1.0
+    return {'moved':moved,'max_mm':round(0.8*amount,2)}
 lid_info={}
 if brow_look['lash-guide']>0:
     LM=lid_margins(); lid_info={b:{'upper':len(v['upper']),'lower':len(v['lower'])} for b,v in LM.items()}
@@ -670,6 +698,8 @@ if brow_look['lashes']>0:
     lash_obj,lash_info=make_lashes(brow_look['lashes'])
     if lash_obj: lash_info['rest_gap']=lash_gap(lash_obj,lash_info['_roots'])
     print('ROBIN: lashes',{k:v for k,v in lash_info.items() if k!='_roots'})
+if brow_look['lid-thick']>0:
+    lash_info['lid_thick']=thicken_lid_margins(brow_look['lid-thick']); print('ROBIN: lid margins thicker',lash_info['lid_thick'])
 brow_obj=None;brow_info={}
 if brow_look['brows']>0:
     brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
