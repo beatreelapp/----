@@ -149,6 +149,8 @@ def head_fit(strength,mode='head'):
         if L>cap: d*=cap/L
         moves.append(L)
         pt.co_deform=(c+d/size).tolist()
+    print('ROBIN: fit',mode,'lattice max move cm',round(max(moves)*100,2),'targets', int(np.sum(~np.isnan(dback))),int(np.sum(~np.isnan(dfront))))
+    shown={m.name:m.show_viewport for m in body.modifiers}
     for m in body.modifiers: m.show_viewport=False
     def evaluated():
         bpy.context.view_layer.update()
@@ -157,9 +159,11 @@ def head_fit(strength,mode='head'):
         body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh_clear(); return a.reshape(-1,3)
     before=evaluated()
     mod=body.modifiers.new('robin_head_fit','LATTICE'); mod.object=lob
+    lob.data.update_tag() if hasattr(lob.data,'update_tag') else None; body.update_tag()
     after=evaluated()
+    print('ROBIN: fit',mode,'evaluated max move cm',round(float(np.linalg.norm(after-before,axis=1).max())*100,3))
     body.modifiers.remove(mod); bpy.data.objects.remove(lob); bpy.data.lattices.remove(lat)
-    for m in body.modifiers: m.show_viewport=True
+    for m in body.modifiers: m.show_viewport=shown.get(m.name,m.show_viewport)
     if before.shape!=(n,3): raise RuntimeError('head fit: unexpected evaluated vertex count')
     local=after-before
     disp=local@R.T
@@ -317,7 +321,8 @@ def face_ratios():
     ez=(eye[0].z+eye[1].z)/2; ey=(eye[0].y+eye[1].y)/2
     head=[p for p in pts if p.z>head_lo]
     tipp=min((p for p in head if p.z<ez),key=lambda p:p.y)
-    mid=[p for p in head if abs(p.x-center.x)<0.012]
+    skin=set(i for i,v in enumerate(body.data.vertices) if any(g.group==body.vertex_groups['body'].index for g in v.groups))
+    mid=[pts[i] for i in skin if pts[i].z>head_lo and abs(pts[i].x-center.x)<0.02]
     bins={}
     for p in mid:
         k=int((tipp.z-p.z)/0.002)
