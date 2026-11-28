@@ -1,0 +1,33 @@
+{
+  "closest": "B",
+  "differences": [
+    "عمق الجمجمة من الخلف",
+    "بروز منطقة الذقن",
+    "عرض ووضعية الرقبة"
+  ],
+  "explanation": "النموذج B هو الأقرب من حيث عمق تجويف العين وشكل الحاجبين. يظهر تراكب المخطط (Overlay) أن جمجمة الموديل أقل عمقاً من الخلف مقارنة بالمرجع، كما أن الذقن يحتاج لبروز أمامي طفيف والرقبة تبدو أنحف قليلاً في العرض الجانبي.",
+  "values": {
+    "head-scale-depth": 0.2,
+    "chin-prominent": 0.15,
+    "neck-scale-horiz": 0.2,
+    "nose-point-width": -0.1,
+    "eye-trans-down": 0.05
+  },
+  "reasons": {
+    "head-scale-depth": "لزيادة حجم الجمجمة من الخلف لتطابق الخط الأحمر",
+    "chin-prominent": "لتحسين بروز الذقن في المخطط الجانبي",
+    "neck-scale-horiz": "لزيادة عرض الرقبة لتتماشى مع قياسات المرجع",
+    "nose-point-width": "لجعل طرف الأنف أكثر حدة وتحديداً مثل المرجع",
+    "eye-trans-down": "لتحقيق محاذاة أفضل لمستوى العين مع المرجع"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-depth": 0.2,
+    "chin-prominent": 0.15,
+    "neck-scale-horiz": 0.2,
+    "nose-point-width": -0.1,
+    "eye-trans-down": 0.05
+  },
+  "values_rejected": {}
+}
