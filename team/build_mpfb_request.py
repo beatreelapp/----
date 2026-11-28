@@ -174,7 +174,10 @@ bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.5
 bpy.ops.object.light_add(type='AREA',location=(center.x-1.2,center.y-2.5,hi.z+0.3)); key=bpy.context.object
 key.data.energy=350; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_skin.png'); bpy.ops.render.render(write_still=True)
-face_c=Vector((center.x,center.y,(hi.z+head_lo)/2))
+head_box=[p for p in pts if p.z>head_lo]
+hy0,hy1=min(p.y for p in head_box),max(p.y for p in head_box)
+face_c=Vector((center.x,(hy0+hy1)/2,(hi.z+head_lo)/2))
+cam.data.ortho_scale=max(hi.z-head_lo,hy1-hy0)*1.15
 key.location=face_c+Vector((-1.6,-1.6,0.6)); key.rotation_euler=(face_c-key.location).to_track_quat('-Z','Y').to_euler()
 for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0))):
     cam.location=face_c+Vector(direction)*4

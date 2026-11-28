@@ -6,9 +6,9 @@ root = pathlib.Path(sys.argv[1])          # folder with one sub-folder per varia
 out = pathlib.Path(sys.argv[2])
 labels = json.loads(pathlib.Path(sys.argv[3]).read_text())   # {"A": "nose-width1=-0.15, ...", ...}
 S, PAD, TXT = 400, 6, 26
-views = ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_nose_side_skin.png")
-refs = ("refs/face_front.png", "refs/face_side.png", "refs/face_34.png", "refs/nose_side.png")
-rows = [("REFERENCE", [pathlib.Path(r) for r in refs])]
+views = ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "profile_overlay.png", "face_nose_side_skin.png")
+refs = ("refs/bald/front.png", "refs/bald/side.png", "refs/bald/34.png", "refs/bald/side.png", "refs/nose_side.png")
+rows = [("REFERENCE (bald)", [pathlib.Path(r) for r in refs])]
 for name in sorted(labels):
     rows.append((f"{name}: {labels[name] or 'no change'}", [root / name / v for v in views]))
 sheet = Image.new("RGB", (len(views) * S + (len(views) + 1) * PAD, len(rows) * (S + TXT + PAD) + PAD), (40, 40, 40))
