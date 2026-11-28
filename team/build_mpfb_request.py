@@ -539,7 +539,7 @@ def make_lashes(amount):
             ball=ec
             ps=R; vid=[int(skin_ids[np.argmin(np.linalg.norm(P[skin_ids]-x,axis=1))]) for x in R]
             info[bone+('_up' if upper else '_low')+'_strip']=gname
-            nl=int((120 if upper else 45)*amount); made=0
+            nl=int((150 if upper else 45)*amount); made=0
             clump_dir=None
             for k in range(nl):
                 s_=min(max((k+rnd.random())/nl,0.03),0.97)
@@ -553,10 +553,10 @@ def make_lashes(amount):
                 if upper: Lm=(5.0+5.0*math.exp(-((s_-0.66)/0.3)**2))*(0.85+0.15*amount)*rnd.uniform(0.85,1.1)/1000
                 else: Lm=(2.5+2.5*math.exp(-((s_-0.7)/0.3)**2))*rnd.uniform(0.8,1.1)/1000
                 d=out_n+vert*0.12+ax*(0.2*(s_-0.4))
-                if upper and k%4==0: clump_dir=d+np.array([rnd.gauss(0,0.08) for _ in range(3)])
-                if upper and clump_dir is not None: d=d*0.6+clump_dir*0.4
+                if upper and k%5==0: clump_dir=d+np.array([rnd.gauss(0,0.06) for _ in range(3)])
+                if upper and clump_dir is not None: d=d*0.45+clump_dir*0.55
                 d=d/np.linalg.norm(d)
-                width=rnd.uniform(0.08,0.11)/1000; segs=6; bi=len(verts); p=root.copy()
+                width=rnd.uniform(0.13,0.17)/1000*(1 if upper else 0.8); segs=6; bi=len(verts); p=root.copy()
                 # Each lash is a thin 3-sided tube (looks the same from every angle; flat ribbons turned white at grazing view)
                 ref_v=ax if abs(np.dot(ax,d))<0.9 else np.array([0,0,1.0])
                 for sg in range(segs+1):
