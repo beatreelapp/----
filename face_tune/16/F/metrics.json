@@ -1,0 +1,220 @@
+{
+  "requested_controls": {
+    "femininity": 1.0,
+    "age": 0.5,
+    "proportions": 0.5,
+    "cupsize": 1.0,
+    "vertical": 0.85,
+    "firmness": 0.85,
+    "distance": 0.35,
+    "waist": 0.0,
+    "hip": 0.75,
+    "buttocks": 0.85,
+    "thigh": 0.75,
+    "calf": 0.6,
+    "muscle": 0.8,
+    "weight": 0.5
+  },
+  "mpfb_gender": 0.0,
+  "visible_body_bounds_cm": [
+    97.12,
+    39.5,
+    159.13
+  ],
+  "bones": 163,
+  "mesh": "Robin | MPFB body",
+  "face": {
+    "nose-width1": -0.3,
+    "nose-width2": -0.25,
+    "nose-point-width": -0.5,
+    "nose-flaring": -0.35,
+    "nose-hump": 0.2,
+    "nose-greek": -0.3,
+    "head-age": 0.6,
+    "chin-height": 0.15,
+    "chin-prominent": 0.1,
+    "mouth-upperlip-volume": 0.25,
+    "mouth-lowerlip-volume": 0.4,
+    "eye-height2": -0.3,
+    "eye-corner2": 0.3,
+    "cheek-bones": 0.25,
+    "chin-width": -0.55,
+    "head-oval": 0.6,
+    "head-scale-horiz": -0.25,
+    "head-back-scale-depth": 0.4,
+    "forehead-scale-vert": -0.3,
+    "neck-scale-horiz": -0.3,
+    "neck-double": -0.5,
+    "head-fat": -0.45,
+    "chin-bones": 0.2,
+    "chin-jaw-drop": -0.2,
+    "nose-nostrils-width": -0.3,
+    "nose-width3": -0.3,
+    "nose-point": 0.2,
+    "nose-scale-vert": 0.1,
+    "mouth-cupidsbow": 0.6,
+    "mouth-upperlip-height": 0.15,
+    "mouth-lowerlip-height": 0.25,
+    "mouth-scale-horiz": -0.15,
+    "mouth-philtrum-volume": 0.3,
+    "cheek-volume": -0.45
+  },
+  "face_ratios": {
+    "error": "chin not found",
+    "profile_mm_cm": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.2,
+        0.08
+      ],
+      [
+        0.4,
+        0.26
+      ],
+      [
+        0.6000000000000001,
+        0.64
+      ],
+      [
+        0.8,
+        0.98
+      ],
+      [
+        1.0,
+        1.11
+      ],
+      [
+        1.2000000000000002,
+        1.05
+      ],
+      [
+        1.4000000000000001,
+        0.84
+      ],
+      [
+        1.6,
+        0.7
+      ],
+      [
+        1.8,
+        0.68
+      ],
+      [
+        2.0,
+        0.76
+      ],
+      [
+        2.2,
+        0.73
+      ],
+      [
+        2.4000000000000004,
+        0.86
+      ],
+      [
+        2.6,
+        1.04
+      ],
+      [
+        2.8000000000000003,
+        1.12
+      ],
+      [
+        3.0,
+        1.02
+      ],
+      [
+        3.2,
+        0.94
+      ],
+      [
+        3.4000000000000004,
+        1.8
+      ],
+      [
+        3.6,
+        0.99
+      ],
+      [
+        3.8000000000000003,
+        1.45
+      ],
+      [
+        4.0,
+        1.2
+      ],
+      [
+        4.2,
+        1.79
+      ],
+      [
+        4.4,
+        1.92
+      ],
+      [
+        4.800000000000001,
+        1.9
+      ],
+      [
+        5.0,
+        1.84
+      ],
+      [
+        5.2,
+        2.05
+      ],
+      [
+        5.4,
+        1.88
+      ],
+      [
+        5.6000000000000005,
+        1.83
+      ],
+      [
+        5.800000000000001,
+        2.17
+      ],
+      [
+        6.0,
+        1.99
+      ],
+      [
+        6.2,
+        2.42
+      ],
+      [
+        6.4,
+        2.29
+      ],
+      [
+        6.6000000000000005,
+        2.52
+      ],
+      [
+        6.800000000000001,
+        2.82
+      ],
+      [
+        7.0,
+        3.58
+      ],
+      [
+        8.0,
+        8.05
+      ],
+      [
+        8.200000000000001,
+        17.22
+      ],
+      [
+        8.4,
+        17.19
+      ]
+    ],
+    "mid_count": 787
+  }
+}
