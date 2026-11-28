@@ -55,9 +55,9 @@ def face_target(name,value):
         both=[face_target(side+name,value) for side in ('l-','r-')]
         if all(both): return both[0]+both[1]
     return None
-# Robin's chosen face = exactly the face built in face tune run 18, variant G (skull matched to the bald reference by
-# measured ratios; jaw/neck, nose/lips and slim face from runs 10-13). Face tune variants go on top.
-DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.95, 'forehead-scale-vert': -0.1, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45}
+# Robin's chosen face (approved 28 Nov 2026, face tune run 30 variant 1): head L (natural female skull, ~18.4 x 14 cm,
+# cephalic index 76), mouth set back behind the E-line (mouth-trans-backward 0.4), no chin fit. Variants go on top.
+DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
