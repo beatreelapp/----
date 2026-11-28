@@ -38,6 +38,30 @@ for key, (stem, neg, pos) in targets.items():
     if signed:
         path = addon/'data'/'targets'/(stem+'-'+(pos if signed > 0 else neg)+'.target.gz')
         TargetService.load_target(body,str(path),weight=abs(signed))
+FACE_DIRS=('nose','eyes','mouth','chin','cheek','head','neck','ears','eyebrows','forehead')
+PAIRS=(('decr','incr'),('down','up'),('in','out'),('backward','forward'),('concave','convex'),('compress','uncompress'))
+def face_target(name,value):
+    if not isinstance(value,(int,float)) or not -1<=value<=1: raise ValueError('Face value out of -1..1: '+name)
+    for d in FACE_DIRS:
+        base=addon/'data'/'targets'/d
+        single=base/(name+'.target.gz')
+        if single.is_file():
+            if value<0: raise ValueError(name+' only accepts 0..1')
+            return [(single,value)]
+        for neg,pos in PAIRS:
+            a,b=base/(name+'-'+neg+'.target.gz'),base/(name+'-'+pos+'.target.gz')
+            if a.is_file() and b.is_file(): return [(b if value>0 else a,abs(value))]
+    if not name.startswith(('l-','r-')):
+        both=[face_target(side+name,value) for side in ('l-','r-')]
+        if all(both): return both[0]+both[1]
+    return None
+face_plan=json.loads(os.environ.get('ROBIN_FACE') or '{}')
+for name,value in face_plan.items():
+    found=face_target(name,value)
+    if not found: raise ValueError('Unknown face control: '+name)
+    for path,w in found:
+        if w: TargetService.load_target(body,str(path),weight=w)
+    print('ROBIN: face',name,value,[p.name for p,_ in found])
 bpy.context.view_layer.update()
 rig=HumanService.add_builtin_rig(body,'default',import_weights=True)
 if not rig or not body.find_armature(): raise RuntimeError('Missing weighted rig')
@@ -146,9 +170,16 @@ bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.5
 bpy.ops.object.light_add(type='AREA',location=(center.x-1.2,center.y-2.5,hi.z+0.3)); key=bpy.context.object
 key.data.energy=350; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_skin.png'); bpy.ops.render.render(write_still=True)
+face_c=Vector((center.x,center.y,(hi.z+head_lo)/2))
+key.location=face_c+Vector((-1.6,-1.6,0.6)); key.rotation_euler=(face_c-key.location).to_track_quat('-Z','Y').to_euler()
+for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0))):
+    cam.location=face_c+Vector(direction)*4
+    cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
+
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.resolution_x=540; scene.render.resolution_y=800
 scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
 print('ROBIN: skin renders done')
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan},indent=2))
