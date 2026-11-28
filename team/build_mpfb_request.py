@@ -204,4 +204,37 @@ cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).t
 scene.render.resolution_x=540; scene.render.resolution_y=800
 scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
 print('ROBIN: skin renders done')
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan},indent=2))
+# Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
+def face_ratios():
+    mw=rig.matrix_world
+    eye=[(mw@rig.pose.bones[n].head) for n in ('eye.L','eye.R')]
+    ez=(eye[0].z+eye[1].z)/2; ey=(eye[0].y+eye[1].y)/2
+    head=[p for p in pts if p.z>head_lo]
+    tipp=min((p for p in head if p.z<ez),key=lambda p:p.y)
+    mid=[p for p in head if abs(p.x-center.x)<0.012]
+    bins={}
+    for p in mid:
+        k=int((tipp.z-p.z)/0.002)
+        if k>=0: bins[k]=min(bins.get(k,9),p.y)
+    chin=None
+    for k in range(15,90):
+        if k in bins and k+1 in bins and bins[k+1]-bins[k]>0.003:
+            chin=tipp.z-(k+1)*0.002; break
+    if chin is None: return {'error':'chin not found'}
+    H=ez-chin
+    band=lambda z0,z1:[p for p in head if z0<=p.z<=z1]
+    width=lambda ps:(max(p.x for p in ps)-min(p.x for p in ps)) if ps else 0
+    top=max(p.z for p in head)
+    brow=band(ez+0.12*H,ez+0.22*H)
+    skull_len=max(p.y for p in brow)-min(p.y for p in brow)
+    skull_w=max(width(band(ez+f*H,ez+f*H+0.004)) for f in (0.3,0.36,0.42,0.48,0.54,0.6))
+    cheek_w=width([p for p in band(ez-0.18*H,ez-0.14*H) if p.y<ey+0.035])
+    mouth_w=width(band(ez-0.65*H,ez-0.61*H))
+    r=lambda v:round(v/H,3)
+    return {'H_cm':round(H*100,2),'top_to_eye':r(top-ez),'skull_length':r(skull_len),'skull_width':r(skull_w),
+            'cheek_width':r(cheek_w),'mouth_level_width':r(mouth_w),
+            'reference':{'top_to_eye':1.04,'skull_length':2.01,'skull_width':1.33,'cheek_width':1.17,'mouth_level_width':1.10}}
+try: ratios=face_ratios()
+except Exception as exc: ratios={'error':repr(exc)}
+print('ROBIN: face ratios',ratios)
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios},indent=2))
