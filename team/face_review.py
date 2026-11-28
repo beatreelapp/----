@@ -23,8 +23,9 @@ CONTROLS = ("head-age head-fat head-oval head-round head-square head-scale-vert 
             "mouth-cupidsbow mouth-angles mouth-philtrum-volume mouth-laugh-lines chin-height chin-width chin-prominent "
             "chin-bones chin-prognathism neck-scale-horiz neck-scale-vert")
 prompt = (
-    "You are a facial anatomy and 3D character expert. The image is a comparison sheet. Row 1 is the REFERENCE woman "
-    "(front, profile, three-quarter, nose close-up). Each next row is a version of a bald 3D model, labelled with the "
+    "You are a facial anatomy and 3D character expert. The image is a comparison sheet. Row 1 is the BALD REFERENCE woman "
+    "(front, profile, three-quarter, then the same profile, then a nose close-up). In each model row the 4th picture overlays "
+    "the reference profile outline (red) on the model profile outline (cyan), aligned at skull top and nose tip: use it to judge skull, jaw and neck shape precisely. Each next row is a version of a bald 3D model, labelled with the "
     "MPFB face values applied on top of its current face:\n" + json.dumps(labels, ensure_ascii=False) + "\n"
     "Ignore hair, eyebrows, lashes, skin texture and lighting: they are not modelled yet. Judge only the face SHAPE. "
     "Keep the face clearly feminine, slim but not gaunt, and the reference's age; never suggest masculine or older-looking changes. "

@@ -113,6 +113,9 @@ jobs:
               labels[item["name"]] = ", ".join(f"{k}={v}" for k, v in json.loads(item["face"]).items())
           (run / "labels.json").write_text(json.dumps(labels, indent=2))
           EOF
+          for d in face_tune/${{ github.run_number }}/*/; do
+            [ -f "$d/face_side_skin.png" ] && python3 team/profile_overlay.py refs/bald/side.png "$d/face_side_skin.png" "$d/profile_overlay.png" || true
+          done
           python3 team/face_sheet.py "face_tune/${{ github.run_number }}" "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json"
           python3 team/face_review.py "face_tune/${{ github.run_number }}/sheet.png" "face_tune/${{ github.run_number }}/labels.json" "face_tune/${{ github.run_number }}" || true
           git config user.name "robin-face-tune"
