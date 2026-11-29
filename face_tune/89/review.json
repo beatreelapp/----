@@ -1,0 +1,27 @@
+{
+  "closest": "D dress=1.0",
+  "differences": [
+    "عمق الجمجمة من الخلف أوسع قليلاً",
+    "موضع العينين أعلى من المرجع",
+    "بروز الأنف يحتاج إلى تقليل طفيف"
+  ],
+  "explanation": "النموذج يظهر تطابقاً جيداً في هيكل الوجه العام مع حاجة لتعديلات بسيطة على عمق الرأس ومكان العينين لزيادة التماثل.",
+  "values": {
+    "head-scale-depth": -0.15,
+    "eye-trans-down": 0.1,
+    "nose-scale-depth": -0.1
+  },
+  "reasons": {
+    "head-scale-depth": "تقليل عمق الجمجمة ليتطابق مع خط المرجع الجانبي",
+    "eye-trans-down": "محاذاة مستوى العينين مع المرجع",
+    "nose-scale-depth": "ضبط بروز الأنف ليتناسب مع البروفايل"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "head-scale-depth": -0.15,
+    "eye-trans-down": 0.1,
+    "nose-scale-depth": -0.1
+  },
+  "values_rejected": {}
+}
