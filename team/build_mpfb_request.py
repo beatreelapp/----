@@ -1025,8 +1025,8 @@ def hairline_field():
         ax_=np.abs(Pts[:,0]-xc)
         s_front=(Pts[:,2]-np.interp(ax_,fx,fz,right=-1.0))*1000
         s_back=(Pts[:,2]-np.interp(ax_,bx,bz,right=-1.0))*1000
-        if N is None: fr=np.clip((y_tip+0.06-Pts[:,1])/0.03,0,1); bk=np.clip((Pts[:,1]-(y_back-0.06))/0.03,0,1)
-        else: fr=np.clip(-N[:,1]*2,0,1); bk=np.clip(N[:,1]*2,0,1)
+        yc=(y_tip+y_back)/2+0.015                     # front/back by position (mesh normals point inward here)
+        fr=np.clip((yc-Pts[:,1])/0.03,0,1); bk=np.clip((Pts[:,1]-yc)/0.03,0,1)
         return np.minimum(s_side,np.minimum(s_front+(1-fr)*40,s_back+(1-bk)*40))
     return sd,P,head
 def paint_field(fn,layers,mask_v):
