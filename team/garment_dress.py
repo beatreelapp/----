@@ -247,3 +247,23 @@ def build(body, rig):
     n_hidden = finish(body, rig, [bod, sk], hide)
     return [bod, sk], dict(bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+def export_torso(body, rig, path):
+    """Small JSON of Robin's torso (waist to neck, upper arms) for the user's dress-outline painter.
+    Positions in mm around a centre, Blender axes; same rest shape the dress is cut from."""
+    import json
+    M = measure(body, rig); P = M['P']; dom = M['dom']
+    low_arm = np.array([d.startswith(('lowerarm', 'wrist', 'finger', 'metacarpal', 'head', 'jaw', 'eye')) for d in dom])
+    keep = M['skin'] & ~low_arm & (P[:, 2] > M['waist_z'] - 0.005) & (P[:, 2] < M['armpit_z'] + 0.17)
+    tris = []
+    for p in body.data.polygons:
+        v = list(p.vertices)
+        if all(keep[v]):
+            for k in range(1, len(v) - 1): tris.append([v[0], v[k], v[k + 1]])
+    used = sorted({i for t in tris for i in t}); remap = {v: k for k, v in enumerate(used)}
+    Q = P[used]; c = Q.mean(0)
+    json.dump({'pos': np.round((Q - c) * 1000, 1).tolist(), 'tri': [[remap[i] for i in t] for t in tris], 'center_m': c.round(4).tolist(),
+               'xc_mm': round((M['xc'] - c[0]) * 1000, 1), 'waist_mm': round((M['waist_z'] - c[2]) * 1000, 1),
+               'apex_mm': [round(float(x), 1) for x in (M['apex'] - c) * 1000]}, open(path, 'w'), separators=(',', ':'))
+    return len(used), len(tris)
