@@ -1248,6 +1248,15 @@ def make_style_hair(density=110.0,style=1):
     info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
     params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style in (1,4) else 1.0,volume_mm=6.0 if style>=4 else 0.0,baby_frac=0.12 if style<3 else 0.35,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
+    if style>=4:                                  # barber: cut every hair that crosses bare skin outside the user's line (the line itself is untouched)
+        ns=params['n_scalp']; cand=[k for k,Pp in enumerate(paths) if len(Pp)>ns]
+        cut=set()
+        if cand:
+            pts=np.concatenate([paths[k][1:ns] for k in cand]); owner=np.repeat(cand,ns-1)
+            r0=np.array([paths[k][0] for k in cand]); near=np.abs(sd(r0))<30.0          # only hairs rooted near the line can cross it
+            keep_pts=np.repeat(near,ns-1); dd=np.full(len(pts),10.0); dd[keep_pts]=sd(pts[keep_pts])
+            cut=set(owner[dd<-1.5].tolist())
+        paths=[Pp for k,Pp in enumerate(paths) if k not in cut]; st['barber_cut']=len(cut)
     if style>=3:                                  # follicular units: 1-3 hairs from the same spot, like a real scalp (~150k hairs)
         extra=[]
         for Pp in paths:
