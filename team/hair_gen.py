@@ -26,9 +26,9 @@ def grow_hair(body_obj, roots, normals, part_x, crown, params, rng):
         sx=np.sign(r[0]-part_x) or 1.0
         lat=np.array([sx,0,0]); back=np.array([0,1.0,0])
         frontness=np.clip((crown[1]-r[1])/0.08,0,1)
-        d=lat*(0.6+0.4*frontness)+back*(0.6*(1-frontness)+0.25)+np.array([0,0,-0.2])
+        d=lat*(0.45+0.35*frontness)+back*(0.6*(1-frontness)+0.25)+np.array([0,0,-0.45])
         d=d-nrm*np.dot(d,nrm); d/=np.linalg.norm(d)+1e-9
-        v=d*0.85+nrm*0.5; v/=np.linalg.norm(v)
+        v=d*0.9+nrm*0.25; v/=np.linalg.norm(v)
         p=r.copy(); pts=[r.copy()]; layer0=rng.uniform(0.002,0.005)
         for i in range(steps):
             g=0.15+0.55*min(1.0,i/8)
@@ -92,7 +92,7 @@ def hair_material(melanin,redness,name='Robin hair'):
     for n in list(nt.nodes):
         if n.type!='OUTPUT_MATERIAL': nt.nodes.remove(n)
     h=nt.nodes.new('ShaderNodeBsdfHairPrincipled'); h.parametrization='MELANIN'
-    h.inputs['Melanin'].default_value=melanin; h.inputs['Melanin Redness'].default_value=redness
+    h.inputs['Melanin'].default_value=melanin; h.inputs['Melanin Redness'].default_value=redness; h.inputs['Tint'].default_value=(1.0,0.8,0.65,1.0)   # copper: extra warm tint
     h.inputs['Roughness'].default_value=0.28; h.inputs['Radial Roughness'].default_value=0.4
     h.inputs['Coat'].default_value=0.0; h.inputs['Random Color'].default_value=0.12; h.inputs['Random Roughness'].default_value=0.12
     # darker roots: melanin up near the root via Hair Info intercept
