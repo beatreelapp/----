@@ -293,7 +293,7 @@ def _smooth_torso(body, M):
     bpy.data.objects.remove(tmp); return me
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0014):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -390,14 +390,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0014):
         avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
         V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
-    lip_map = {}
-    Vl = list(V)
-    for i in top_edge: lip_map[i] = len(Vl); Vl.append(V[i] - Nv[i] * 0.005)
-    Fl = list(F)
-    for e, c in ec2.items():
-        if c == 1 and e[0] in lip_map and e[1] in lip_map:
-            Fl.append([e[0], e[1], lip_map[e[1]], lip_map[e[0]]])
-    ob = _obj_from('Robin | dress bodice', np.array(Vl), Fl)
+    ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
     P = M['P']; kd2 = KDTree(len(Vsrc))
