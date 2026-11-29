@@ -1,0 +1,39 @@
+{
+  "closest": "D",
+  "differences": [
+    "الجمجمة مرتفعة جداً ومستديرة من الخلف",
+    "زوايا الفك أعرض من المرجع",
+    "الرقبة تبدو أكثر سمكاً في العرض الجانبي"
+  ],
+  "explanation": "يظهر تراكب الصور أن النموذج الحالي لديه جمجمة أطول وأكثر استدارة من الخلف مقارنة بالمرجع. كما أن الفك يحتاج إلى تضييق عند الزوايا ليصبح الوجه أكثر بيضاوية، والرقبة تحتاج لتنحيف بسيط لتطابق الخطوط الحمراء.",
+  "values": {
+    "head-scale-vert": -0.15,
+    "head-round": -0.2,
+    "head-oval": 0.2,
+    "neck-scale-horiz": -0.2,
+    "chin-width": -0.15,
+    "nose-point-width": -0.1,
+    "mouth-cupidsbow": 0.15
+  },
+  "reasons": {
+    "head-scale-vert": "لتقليل الارتفاع الزائد في قمة الرأس",
+    "head-round": "لتقليل بروز واستدارة الجمجمة من الخلف",
+    "head-oval": "لتنحيف زوايا الفك وجعل الوجه أكثر أنوثة",
+    "neck-scale-horiz": "لتنحيف عرض الرقبة ليطابق المرجع",
+    "chin-width": "لجعل الذقن أكثر دقة وتناسقاً",
+    "nose-point-width": "لجعل طرف الأنف أكثر تحديداً",
+    "mouth-cupidsbow": "لإبراز ثنية الشفة العلوية بشكل أوضح"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-vert": -0.15,
+    "head-round": -0.2,
+    "head-oval": 0.2,
+    "neck-scale-horiz": -0.2,
+    "chin-width": -0.15,
+    "nose-point-width": -0.1,
+    "mouth-cupidsbow": 0.15
+  },
+  "values_rejected": {}
+}
