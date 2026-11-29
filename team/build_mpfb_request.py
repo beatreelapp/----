@@ -1052,7 +1052,9 @@ def hairline_field():
     ul=np.array(U['line_px'],float); uy=fcy-(ul[:,0]-300)/600*Sc; uz=fcz-(ul[:,1]-300)/600*Sc
     top_z0=float(uz[0]); dz=max(0.0,top_z0-T)
     # lower the user's side line at the forehead (top segment fully, then fading into the temple; temple/sideburn unchanged)
-    fade=np.clip((np.arange(len(uz))-7)/5.0,0,1); uz=uz-dz*(1-fade)
+    fade=np.clip((np.arange(len(uz))-7)/5.0,0,1)
+    if brow_look.get('hair-style',0)>=2: dz+=0.035   # style 2: the side line steps aside at the forehead so the rounded front arch draws the hairline
+    uz=uz-dz*(1-fade)
     uQ=np.c_[S['nose_tip_x']-(uy-y_tip)/sy, V['head_top_y']+(uz-z_top)*-1/sz]
     sheet=[q for q in S['hair_region_px']]
     k0=sheet.index([515,290]); k1=[i for i,q in enumerate(sheet) if q[0]==250][0]
@@ -1062,7 +1064,7 @@ def hairline_field():
     checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
             'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
     if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
-    checks.update({'hairline_above_brow_cm':hl_cm,'side_line_lowered_cm':round(dz*100,2),'ear_top_front_y':float(uy[-1])})
+    checks.update({'hairline_above_brow_cm':hl_cm,'side_line_lowered_cm':round(dz*100,2),'front_arch':bool(brow_look.get('hair-style',0)>=2),'ear_top_front_y':float(uy[-1])})
     hairline_checks.update(checks)
     def poly_sd(Q):
         x,y=Q[:,0][:,None],Q[:,1][:,None]
@@ -1072,7 +1074,7 @@ def hairline_field():
         d=np.sqrt((A[:,0]+t*AB[:,0]-x)**2+(A[:,1]+t*AB[:,1]-y)**2).min(1)
         return np.where(inside,d,-d)
     if brow_look.get('hair-style',0)>=2:           # rounded female hairline: gentle arch that curves down into the temple (no straight bar, no square corner)
-        fx=np.array([0.0,0.02,0.035,0.045,0.055,0.065]); fz=np.array([T,T-0.002,T-0.006,T-0.012,T-0.022,T-0.036])
+        fx=np.array([0.0,0.02,0.035,0.045,0.055,0.065,0.075]); fz=np.array([T,T-0.002,T-0.006,T-0.012,T-0.022,T-0.036,T-0.05])
     else: fx=np.array([0.0,0.02,0.04,0.05]); fz=np.array([T,T-0.001,T-0.003,T-0.002])
     Bk=ref['back']; bc=np.array(Bk['nape_px'],float); bx=np.abs(bc[:,0]-Bk['center_x'])*sx; bz=z_top-(bc[:,1]-V['head_top_y'])*sz
     o=np.argsort(bx); bx,bz=bx[o],bz[o]
@@ -1186,7 +1188,7 @@ def make_style_hair(density=110.0,style=1):
     params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style==1 else 1.0,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
-    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.025,0.004,0.0006)))
+    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.022,0.0035,0.0005),roughness=0.38))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
     if style>=2:                                   # hair elastic at the tie (hides where the strands converge)
         from mathutils import Vector as _V
