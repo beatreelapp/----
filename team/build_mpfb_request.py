@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -405,6 +405,8 @@ def make_brows(density,shade):
     base=[int(ref['colour'][i:i+2],16)/255 for i in (1,3,5)]
     lin=lambda c:c/12.92 if c<=0.04045 else ((c+0.055)/1.055)**2.4
     col=[min(lin(c)*2**(-0.9*shade),1) for c in base]   # shade +1 darker, -1 lighter
+    br=brow_look.get('brow-red',0)
+    if br: base2=[c/255 for c in (0xA8,0x58,0x3A)]; col=[min(((1-br)*lin(c1)+br*lin(c2))*2**(-0.9*shade),1) for c1,c2 in zip(base,base2)]   # copper brows for red hair
     verts=[];faces=[];hcol=[];hits=0;miss=0
     n_per=int(1150*density)
     x0,x1=bx.min(),bx.max()
@@ -1092,6 +1094,42 @@ def hair_guide():
     import numpy as np
     b=paint_field(sd,[(lambda d:np.exp(-(d/1.3)**2),(0.0,0.25,1.0),1.0)],head)
     return {'inside_verts':int((d>0).sum()),'line_tris':b,'checks':hairline_checks}
+def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
+    """Long wavy hair with a centre part on the approved hairline (refs/hairline_*): Blender hair curves with the
+    physically based Principled Hair BSDF (melanin), guides that fall with gravity and slide over the head and
+    shoulders, clumped children, smooth waves. Parented to the head bone, so it turns and nods with her head."""
+    import numpy as np, sys
+    sys.path.insert(0,str(pathlib.Path('team').resolve())); import hair_gen
+    sd,P,head=hairline_field()
+    me=body.data; me.calc_loop_triangles()
+    tris=np.array([tuple(t.vertices) for t in me.loop_triangles if all(head[list(t.vertices)])])
+    T0,T1,T2=P[tris[:,0]],P[tris[:,1]],P[tris[:,2]]
+    cen=(T0+T1+T2)/3; keep=sd(cen)>-3.0
+    tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
+    area=np.linalg.norm(np.cross(T1-T0,T2-T0),axis=1)/2
+    rng=np.random.default_rng(9); n_try=int(area.sum()*1e4*density)
+    ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
+    R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
+    d=sd(R); dens=np.clip((d+0.5)/3.5,0,1)
+    eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eR=rig.matrix_world@rig.pose.bones['eye.R'].head; xc=float((eL.x+eR.x)/2)
+    hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
+    crown=np.array([xc,y_back-0.045,z_top-0.012])
+    part=(np.abs(R[:,0]-xc)<0.0015)&(R[:,1]<crown[1])&(R[:,2]>z_top-0.05)
+    acc=(rng.random(n_try)<dens)&~part
+    R=R[acc]; ti=ti[acc]
+    N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]
+    N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
+    params=dict(steps=48,step=0.011,guide_grid=0.010,wave_amp=0.016,clump=0.55)
+    paths,ng=hair_gen.grow_hair(body,R,N,xc,crown,params,rng)
+    ob=hair_gen.make_curves_object(paths,0.00004,0.000015)
+    ob.data.materials.append(hair_gen.hair_material(melanin,redness))
+    mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
+    # scalp under the hair: hair-coloured and matte, so the parting and gaps never show bright skin
+    def scalp_w(d): return np.clip(d/2.5,0,1)
+    painted=paint_field(sd,[(scalp_w,(0.32,0.14,0.07),0.6)],head)
+    Nv=np.array([tuple(v.normal) for v in me.vertices]); Wv=np.zeros(len(P)); hv=np.nonzero(head)[0]; Wv[hv]=np.clip(sd(P[hv])/2.5,0,1)
+    matte=scalp_matte(Wv)
+    return ob,{'strands':len(paths),'guides':ng,'points':int(sum(len(p) for p in paths)),'melanin':melanin,'redness':redness,'scalp_tris':painted,'matte':matte}
 def make_hair(amount,length_mm=5.0):
     """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
     soft irregular hairline from a density field (no mesh edge), baby hairs on the border, darker scalp under the
@@ -1236,6 +1274,8 @@ if brow_look['brows']>0:
     print('ROBIN: brows',brow_info)
 if brow_look['hair-guide']>0:
     hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
+if brow_look['hair-long']>0:
+    hair_obj,hair_info=make_long_hair(brow_look['hair-melanin'] or 0.6,brow_look['hair-red'] or 1.0); print('ROBIN: long hair',hair_info)
 if brow_look['hair']>0:
     hair_obj,hair_info=make_hair(brow_look['hair'],brow_look['hair-len'] or 5.0); print('ROBIN: hair',hair_info)
 print('ROBIN: skin',skin)
@@ -1354,7 +1394,7 @@ cam.data.ortho_scale=0.13
 close_c=Vector((center.x,tip.y,tip.z+0.005))
 cam.location=close_c+Vector((0,-4,0)); cam.rotation_euler=(close_c-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.filepath=str(out/'face_close_skin.png'); bpy.ops.render.render(write_still=True)
-if lash_obj or brow_look['lash-guide']>0:
+if (lash_obj and not hair_obj) or brow_look['lash-guide']>0:
     eyeL=rig.matrix_world@rig.pose.bones['eye.L'].head
     ec=Vector((eyeL.x,tip.y,eyeL.z+0.002)); cam.data.ortho_scale=0.05
     if brow_look['lash-guide']>0 and 'eye.L' in LM:
