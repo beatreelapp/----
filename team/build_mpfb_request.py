@@ -81,7 +81,8 @@ def _neck_mask():
     for line in open(addon/'data'/'3dobjs'/'base.obj'):
         if line.startswith('v '): ys.append(float(line.split()[2]))
     ys=np.array(ys)[:len(body.data.vertices)]
-    t=np.clip((ys-5.85)/(6.2-5.85),0,1); return t*t*(3-2*t)
+    lo=6.2-0.35*max(neck_lock,1.0)                                   # neck-lock>1 = longer, softer fade
+    t=np.clip((ys-lo)/(6.2-lo),0,1); return t*t*(3-2*t)
 neck_info={'lock':neck_lock,'masked':[]}
 for name,value in face_plan.items():
     found=face_target(name,value)
