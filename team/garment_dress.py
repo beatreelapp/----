@@ -104,7 +104,7 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
     Nb = _vertex_normals(body, P)
     ctr = np.array([xc, ymid, (wz + apex[2]) / 2])
     sgn = np.sign(((P[used] - ctr) * Nb[used]).sum(1)); sgn[sgn == 0] = 1
-    V = P[used] + lift * Nb[used] * sgn[:, None]
+    OUT = Nb[used] * sgn[:, None]; V = P[used] + lift * OUT
     F = [[remap[i] for i in f] for f in faces]
     # fabric: Laplacian smoothing, then never closer than 'lift' to the skin -> spans the cleavage, no nipple bumps
     bvh = BVHTree.FromPolygons([tuple(p) for p in P.tolist()], [tuple(p.vertices) for p in me.polygons])
@@ -118,7 +118,7 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
         for k in range(len(V)):
             loc, nrm, _, dist = bvh.find_nearest(V[k])
             if loc is None: continue
-            d = np.array(V[k]) - np.array(loc); nn = np.array(nrm); nn *= np.sign(np.dot(nn, np.array(loc) - ctr)) or 1.0
+            d = np.array(V[k]) - np.array(loc); nn = np.array(nrm); nn *= np.sign(np.dot(nn, OUT[k])) or 1.0      # outward = this vertex's own outward side
             if np.dot(d, nn) < lift: V[k] = np.array(loc) + nn * lift
     bm = bmesh.new()
     vv = [bm.verts.new(tuple(v)) for v in V]
