@@ -72,7 +72,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 # Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
 # chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
@@ -1463,6 +1463,10 @@ if brow_look['hair-guide']>0:
     hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
 if brow_look['hair-style']>0:
     hair_obj,hair_info=make_style_hair(style=int(brow_look['hair-style'])); print('ROBIN: style hair',hair_info)
+dress_objs,dress_info=[],{}
+if brow_look.get('dress',0)>0:                    # Robin's summer dress (separate objects, cloth skirt), step 1
+    sys.path.insert(0,str(pathlib.Path('team').resolve())); import garment_dress
+    dress_objs,dress_info=garment_dress.build(body,rig); print('ROBIN: dress',dress_info)
 if brow_look['hair-pack']>0:
     pack_hair,hp_info=apply_pack_hair(brow_look['hair-pack']); hair_info['pack']=hp_info; print('ROBIN: pack hair',hp_info)
 if brow_look['hair-long']>0:
@@ -1652,9 +1656,16 @@ cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.resolution_x=540; scene.render.resolution_y=800
 scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
-if hair_obj:
+if hair_obj or dress_objs:
     for nm,dv in (('side_skin',(1,0,0)),('back_skin',(0,1,0))):
         cam.location=center+Vector(dv)*4; cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+        scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
+if dress_objs:                                    # closer dress views: from the knees to the chin
+    zc=(dress_info['crotch_z']-0.30+dress_info['apex_z']+0.22)/2; dc=Vector((center.x,center.y,zc))
+    cam.data.ortho_scale=(dress_info['apex_z']+0.22-(dress_info['crotch_z']-0.30))*1.05
+    scene.render.resolution_x=700; scene.render.resolution_y=800
+    for nm,dv in (('dress_front',(0,-1,0)),('dress_34',(0.7071,-0.7071,0)),('dress_side',(1,0,0)),('dress_back',(0,1,0))):
+        cam.location=dc+Vector(dv)*4; cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
         scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
 print('ROBIN: skin renders done')
 # Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
@@ -1729,4 +1740,4 @@ if brow_look.get('head-export',0)>0:
         (out/'head_mesh.json').write_text(json.dumps(exp,separators=(',',':')))
         print('ROBIN: head export',len(used),'verts',len(tris),'tris')
     except Exception as exc: print('ROBIN: head export failed',repr(exc))
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info,'neck':neck_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info,'neck':neck_info,'dress':dress_info},indent=2))
