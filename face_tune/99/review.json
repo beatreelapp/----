@@ -1,0 +1,39 @@
+{
+  "closest": "D",
+  "differences": [
+    "عرض الفك والرقبة",
+    "بروز عظام الوجنتين",
+    "شكل زوايا العين"
+  ],
+  "explanation": "النموذج الحالي يمتلك وجهاً أكثر استدارة وفكاً أعرض قليلاً مقارنة بالمرجع. المرجع يتميز بعظام وجنتين أكثر بروزاً وزوايا عين خارجية مرتفعة قليلاً، بالإضافة إلى رقبة أنحف وتحديد أوضح للشفاه.",
+  "values": {
+    "head-oval": 0.15,
+    "cheek-bones": 0.2,
+    "eye-corner2": 0.15,
+    "nose-width1": -0.1,
+    "mouth-cupidsbow": 0.2,
+    "chin-width": -0.15,
+    "neck-scale-horiz": -0.1
+  },
+  "reasons": {
+    "head-oval": "لجعل شكل الوجه أكثر بيضاوية وتناسقاً مع المرجع",
+    "cheek-bones": "لإبراز عظام الوجنتين العلوية بشكل أوضح",
+    "eye-corner2": "لرفع الزاوية الخارجية للعين لمحاكاة نظرة المرجع",
+    "nose-width1": "لتنحيف جسر الأنف العلوي قليلاً",
+    "mouth-cupidsbow": "لزيادة تحديد شكل الشفة العليا",
+    "chin-width": "لتقليل عرض الفك السفلي ليطابق التراكب الأمامي",
+    "neck-scale-horiz": "لجعل الرقبة أكثر نحافة وأنوثة"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-oval": 0.15,
+    "cheek-bones": 0.2,
+    "eye-corner2": 0.15,
+    "nose-width1": -0.1,
+    "mouth-cupidsbow": 0.2,
+    "chin-width": -0.15,
+    "neck-scale-horiz": -0.1
+  },
+  "values_rejected": {}
+}
