@@ -1220,8 +1220,8 @@ def make_style_hair(density=110.0,style=1):
                 for a_,b_,s_ in zip(A2,B2,S2):
                     ab=b_-a_; t=np.clip(((Q-a_)@ab)/(ab@ab+1e-12),0,1); c=a_+t[:,None]*ab; dv=Q-c; dd=np.linalg.norm(dv,axis=1)
                     upd=dd<best; best[upd]=dd[upd]; sg[upd]=np.sign(dv[upd]@s_+1e-12)
-                # far from the line: take the fill of the nearest head vertex
-                far=best>0.012
+                # away from the line (> 4 mm) the fill decides: a wrong side guess can never leave a stray spot
+                far=best>0.004
                 if far.any():
                     sg[far]=[1.0 if filled[hv[kd.find(q)[1]]] else -1.0 for q in Q[far]]
                 out[i0:i0+20000]=sg*best*1000
