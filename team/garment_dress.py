@@ -53,7 +53,10 @@ def measure(body):
         s = torso & (np.abs(P[:, 2] - z) < 0.006)
         if s.sum() > 10: widths.append((np.ptp(P[s, 0]), z))
     waist_z = min(widths)[1]
+    print('ROBIN: dress measure', 'torso', int(torso.sum()), 'groups', sorted(set(dom[torso].tolist()))[:20], flush=True)
     br = skin & np.isin(dom, ('breast.L', 'breast.R'))
+    if not br.any():                                   # fallback: front-most torso point above the waist, off the midline
+        br = torso & (P[:, 2] > waist_z + 0.05) & (np.abs(P[:, 0] - xc) > 0.03)
     apex = P[br][np.argmin(P[br, 1])]
     sw = lambda pre: np.array([d.startswith(pre) for d in dom])
     arm = skin & sw('upperarm01')
