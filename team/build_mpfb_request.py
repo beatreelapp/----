@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -925,6 +925,136 @@ def lash_collision_fix(keys,rounds=3):
     for kb in keys.values(): kb.value=0.0
     bpy.context.view_layer.update()
     return moved
+def paint_vertex_layer(W,col,alpha):
+    """Paint per-vertex weights W (0..1) into the makeup image in UV space (mixing col with the given alpha)."""
+    import numpy as np
+    im=bpy.data.images.get('robin_makeup')
+    if im is None: return 0
+    size=im.size[0]; img=np.array(im.pixels[:],dtype=np.float32).reshape(size,size,4)
+    me=body.data; me.calc_loop_triangles(); uv=me.uv_layers.active.data; col=np.array(col); n=0
+    for t in me.loop_triangles:
+        vs=list(t.vertices); wv=W[vs]
+        if wv.max()<0.02: continue
+        (u0,v0),(u1,v1),(u2,v2)=np.array([uv[l].uv[:] for l in t.loops])*size
+        x0,x1=int(max(min(u0,u1,u2),0)),int(min(max(u0,u1,u2)+1,size)); y0,y1=int(max(min(v0,v1,v2),0)),int(min(max(v0,v1,v2)+1,size))
+        den=(v1-v2)*(u0-u2)+(u2-u1)*(v0-v2)
+        if x1<=x0 or y1<=y0 or abs(den)<1e-12: continue
+        xs,ys=np.meshgrid(np.arange(x0,x1)+0.5,np.arange(y0,y1)+0.5)
+        a=((v1-v2)*(xs-u2)+(u2-u1)*(ys-v2))/den; b=((v2-v0)*(xs-u2)+(u0-u2)*(ys-v2))/den; c=1-a-b
+        w=(a*wv[0]+b*wv[1]+c*wv[2])*((a>=-0.01)&(b>=-0.01)&(c>=-0.01))*alpha
+        reg=img[y0:y1,x0:x1]; reg[...,:3]=reg[...,:3]*(1-w[...,None])+col*w[...,None]; reg[...,3]=reg[...,3]+w*(1-reg[...,3]); n+=1
+    im.pixels.foreach_set(img.ravel()); im.update(); im.pack()
+    return n
+def make_hair(amount,length_mm=5.0):
+    """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
+    soft irregular hairline from a density field (no mesh edge), baby hairs on the border, darker scalp under the
+    hair, combed from the crown. Each strand takes the bone weights of the scalp under it (moves with the head)."""
+    import numpy as np, math, random
+    from mathutils import noise
+    ref=json.load(open('refs/hairline_side.json'))
+    poly=np.array(ref['hair_region_px'],float); lm=ref['landmarks_px']
+    me=body.data; P=body_world()
+    gid=body.vertex_groups['body'].index
+    skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+    eyez=float((rig.matrix_world@rig.pose.bones['eye.L'].head).z)
+    head=skin&(P[:,2]>eyez-0.07)
+    z_top=P[head][:,2].max(); hp=P[head&(P[:,2]>eyez-0.02)]
+    y_back=hp[:,1].max(); tipv=P[head&(P[:,2]<eyez)&(P[:,2]>eyez-0.06)]; y_tip=tipv[:,1].min()
+    sy=(y_back-y_tip)/(lm['nose_tip'][0]-lm['head_back'][0]); sz=(z_top-eyez)/(lm['eye'][1]-lm['head_top'][1])
+    mm_per_px=(sy+sz)/2*1000
+    def to_px(Y,Z): return np.c_[lm['nose_tip'][0]-(Y-y_tip)/sy, lm['head_top'][1]+(z_top-Z)/sz]
+    A=poly; B=np.roll(poly,-1,axis=0)
+    def signed_mm(Q):
+        x,y=Q[:,0][:,None],Q[:,1][:,None]
+        cond=((A[:,1]>y)!=(B[:,1]>y))
+        xint=(B[:,0]-A[:,0])*(y-A[:,1])/(B[:,1]-A[:,1]+1e-12)+A[:,0]
+        inside=(np.sum(cond&(x<xint),axis=1)%2)==1
+        AB=B-A; t=np.clip(((x-A[:,0])*AB[:,0]+(y-A[:,1])*AB[:,1])/(AB**2).sum(1),0,1)
+        dx=A[:,0]+t*AB[:,0]-x; dy=A[:,1]+t*AB[:,1]-y; d=np.sqrt(dx*dx+dy*dy).min(1)*mm_per_px
+        return np.where(inside,d,-d)
+    def density(Pts):
+        sd=signed_mm(to_px(Pts[:,1],Pts[:,2]))
+        nz=np.array([noise.noise(Vector(tuple(p*260))) for p in Pts])
+        sd2=sd+nz*1.6
+        return np.clip((sd2+0.5)/4.0,0,1)**1.4, sd
+    me.calc_loop_triangles()
+    tris=np.array([tuple(t.vertices) for t in me.loop_triangles if all(head[list(t.vertices)])])
+    T0,T1,T2=P[tris[:,0]],P[tris[:,1]],P[tris[:,2]]
+    area=np.linalg.norm(np.cross(T1-T0,T2-T0),axis=1)/2
+    cen=(T0+T1+T2)/3; dc,_=density(cen); keep=dc>0.001
+    # keep triangles near the region too (border band)
+    sdc=signed_mm(to_px(cen[:,1],cen[:,2])); keep=sdc>-3.0
+    tris,T0,T1,T2,area=tris[keep],T0[keep],T1[keep],T2[keep],area[keep]
+    rng=np.random.default_rng(5)
+    n_try=int(area.sum()*1e4*150*amount)        # ~150 hairs per cm2 at full density
+    tri_i=rng.choice(len(tris),n_try,p=area/area.sum())
+    a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
+    R=T0[tri_i]+a[:,None]*(T1[tri_i]-T0[tri_i])+b[:,None]*(T2[tri_i]-T0[tri_i])
+    dens,sd=density(R); acc=rng.random(n_try)<dens
+    baby=(sd>-1.5)&(sd<2.0)&(rng.random(n_try)<0.6)&(rng.random(n_try)<np.clip(0.35+0.0*sd,0,1)*3)
+    acc=acc|(baby&(rng.random(n_try)<0.25))
+    R=R[acc]; tri_i=tri_i[acc]; baby=baby[acc]; a=a[acc]; b=b[acc]; n=len(R)
+    N=np.cross(T1[tri_i]-T0[tri_i],T2[tri_i]-T0[tri_i]); N/=np.linalg.norm(N,axis=1)[:,None]
+    ctr=P[head].mean(0); N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
+    crown=np.array([ctr[0],y_back-0.045,z_top-0.012])
+    v=R-crown; t=v-N*np.sum(v*N,axis=1)[:,None]; t/=np.linalg.norm(t,axis=1)[:,None]+1e-9
+    g=np.array([0,0,-1.0]); gt=g-N*(N@g)[:,None]; gt/=np.linalg.norm(gt,axis=1)[:,None]+1e-9
+    sidef=np.clip((crown[2]-R[:,2])/0.07,0,1)[:,None]
+    d=t+gt*0.7*sidef+rng.normal(0,0.12,(n,3)); d-=N*np.sum(d*N,axis=1)[:,None]; d/=np.linalg.norm(d,axis=1)[:,None]
+    L=np.where(baby,rng.uniform(1.8,3.2,n),rng.uniform(0.8,1.2,n)*length_mm)/1000
+    rad=np.where(baby,rng.uniform(0.012,0.02,n),rng.uniform(0.028,0.04,n))/1000
+    rings=[R-N*0.0003, R+N*0.00005]
+    p=rings[-1].copy()
+    for lift in (22,10,3):
+        st=d*math.cos(math.radians(lift))+N*math.sin(math.radians(lift)); p=p+st*(L/3)[:,None]; rings.append(p.copy())
+    nr=len(rings); rf=[1,1,0.75,0.45,0.15]
+    verts=np.zeros((n,nr,3,3))
+    for k,C in enumerate(rings):
+        nxt=rings[min(k+1,nr-1)]-rings[max(k-1,0)]; nxt/=np.linalg.norm(nxt,axis=1)[:,None]+1e-12
+        u=np.cross(nxt,N); u/=np.linalg.norm(u,axis=1)[:,None]+1e-12; w=np.cross(nxt,u)
+        for j in range(3):
+            an=2*math.pi*j/3; verts[:,k,j]=C+(u*math.cos(an)+w*math.sin(an))*(rad*rf[k])[:,None]
+    V=verts.reshape(-1,3); per=nr*3
+    faces=[]
+    base=(np.arange(n)*per)[:,None]
+    for k in range(nr-1):
+        for j in range(3):
+            a0=k*3+j; a1=k*3+(j+1)%3
+            faces.append(np.c_[base+a0,base+a1,base+a1+3,base+a0+3])
+    F=np.concatenate(faces,axis=0)
+    hm=bpy.data.meshes.new('Robin hair test'); hm.vertices.add(len(V)); hm.vertices.foreach_set('co',V.ravel())
+    hm.loops.add(F.size); hm.loops.foreach_set('vertex_index',F.ravel())
+    hm.polygons.add(len(F)); hm.polygons.foreach_set('loop_start',np.arange(0,F.size,4)); hm.polygons.foreach_set('loop_total',np.full(len(F),4))
+    hm.update(); hm.validate()
+    basecol=np.array([(c/255)**2.2 for c in (0x8C,0x6A,0x45)])
+    vary=rng.uniform(0.82,1.18,n)*np.where(baby,1.25,1.0)
+    shade=np.array([0.55,0.7,0.95,1.1,1.2])
+    C=(basecol[None,None,:]*vary[:,None,None]*shade[None,:,None])
+    C=np.repeat(C[:,:,None,:],3,axis=2).reshape(-1,3); C=np.clip(C,0,1)
+    ca=hm.color_attributes.new('hair_col','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',np.c_[C,np.ones(len(C))].ravel())
+    ob=bpy.data.objects.new('Robin | hair (test)',hm); bpy.context.scene.collection.objects.link(ob)
+    ob.parent=rig; ob.matrix_parent_inverse=rig.matrix_world.inverted()
+    mat=bpy.data.materials.new('Robin hair'); mat.use_nodes=True; nt=mat.node_tree; bs=nt.nodes['Principled BSDF']
+    at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'; nt.links.new(at.outputs['Color'],bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value=0.5; bs.inputs['Specular IOR Level'].default_value=0.3
+    hm.materials.append(mat)
+    # bone weights from the nearest scalp vertex of each strand
+    tv=tris[tri_i]; pick=np.where(a>b,np.where(a>1-a-b,tv[:,1],tv[:,0]),np.where(b>1-a-b,tv[:,2],tv[:,0]))
+    gname={g.index:g.name for g in body.vertex_groups}; bones=set(rig.data.bones.keys())
+    order=np.argsort(pick); sp=pick[order]; cuts=np.r_[0,np.nonzero(np.diff(sp))[0]+1,len(sp)]
+    groups={}
+    for c0,c1 in zip(cuts[:-1],cuts[1:]):
+        vi=int(sp[c0]); hairs=order[c0:c1]; idx=(hairs[:,None]*per+np.arange(per)[None,:]).ravel().tolist()
+        for gg in me.vertices[vi].groups:
+            nm=gname[gg.group]
+            if nm not in bones or gg.weight<=0: continue
+            vg=groups.get(nm) or ob.vertex_groups.new(name=nm); groups[nm]=vg; vg.add(idx,gg.weight,'REPLACE')
+    am=ob.modifiers.new('robin_hair_rig','ARMATURE'); am.object=rig
+    # darker scalp under the hair
+    Wv=np.zeros(len(P)); hv=np.nonzero(head)[0]; dv,_=density(P[hv]); Wv[hv]=dv
+    painted=paint_vertex_layer(Wv,(0.36,0.27,0.2),0.6)
+    return ob,{'strands':int(n),'baby':int(baby.sum()),'verts':int(len(V)),'groups':len(groups),'scalp_tris_painted':painted,'mm_per_px':round(mm_per_px,3)}
+hair_obj=None;hair_info={}
 blink_keys={}
 lid_info={}
 if brow_look['lash-guide']>0:
@@ -952,6 +1082,8 @@ if brow_look['blink-shape']>0:
         for kb in blink_keys.values(): kb.value=0.0
         bpy.context.view_layer.update(); blink_info['open_check']=blink_check(); blink_info['inside_open']=lash_inside(lash_obj)
     print('ROBIN: blink shape',{k:v for k,v in blink_info.items() if k not in ('table',)})
+if brow_look['hair']>0:
+    hair_obj,hair_info=make_hair(brow_look['hair'],brow_look['hair-len'] or 5.0); print('ROBIN: hair',hair_info)
 brow_obj=None;brow_info={}
 if brow_look['brows']>0:
     brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
@@ -1058,7 +1190,7 @@ bpy.ops.object.light_add(type='AREA',location=face_c+Vector((1.8,-1.4,0.2))); fi
 fill.data.energy=90; fill.data.size=2.0; fill.rotation_euler=(face_c-fill.location).to_track_quat('-Z','Y').to_euler()
 bpy.ops.object.light_add(type='AREA',location=face_c+Vector((0.9,1.8,0.9))); rim=bpy.context.object
 rim.data.energy=260; rim.data.size=0.8; rim.rotation_euler=(face_c-rim.location).to_track_quat('-Z','Y').to_euler()
-for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0))):
+for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0)))+((('face_back_skin',(0,1,0)),('face_back34_skin',(-0.7071,0.7071,0))) if hair_obj else ()):
     cam.location=face_c+Vector(direction)*4
     cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
@@ -1189,4 +1321,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info},indent=2))
