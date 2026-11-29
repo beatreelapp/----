@@ -1026,8 +1026,9 @@ def hairline_field():
             'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
     if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
     # forehead midline from the front: study numbers (trichion 5.5 cm above mid-brow; lateral mounds 4 cm out, a little lower)
-    if brow_obj is not None:
-        bz=np.array([tuple(brow_obj.matrix_world@v.co) for v in brow_obj.data.vertices]); brow_mid_z=float(np.median(bz[:,2]))
+    bo=globals().get('brow_obj')
+    if bo is not None:
+        bz=np.array([tuple(bo.matrix_world@v.co) for v in bo.data.vertices]); brow_mid_z=float(np.median(bz[:,2]))
     else: brow_mid_z=eyez+0.021
     T=brow_mid_z+0.055
     checks.update({'study_trichion_above_brow_cm':5.5,'user_side_top_above_brow_cm':round((top_z-brow_mid_z)*100,2)})
@@ -1229,14 +1230,14 @@ if brow_look['blink-shape']>0:
         for kb in blink_keys.values(): kb.value=0.0
         bpy.context.view_layer.update(); blink_info['open_check']=blink_check(); blink_info['inside_open']=lash_inside(lash_obj)
     print('ROBIN: blink shape',{k:v for k,v in blink_info.items() if k not in ('table',)})
-if brow_look['hair-guide']>0:
-    hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
-if brow_look['hair']>0:
-    hair_obj,hair_info=make_hair(brow_look['hair'],brow_look['hair-len'] or 5.0); print('ROBIN: hair',hair_info)
 brow_obj=None;brow_info={}
 if brow_look['brows']>0:
     brow_obj,brow_info=make_brows(brow_look['brows'],brow_look['brow-shade']); brow_info['rest_gap']=brow_gap(brow_obj)
     print('ROBIN: brows',brow_info)
+if brow_look['hair-guide']>0:
+    hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
+if brow_look['hair']>0:
+    hair_obj,hair_info=make_hair(brow_look['hair'],brow_look['hair-len'] or 5.0); print('ROBIN: hair',hair_info)
 print('ROBIN: skin',skin)
 body.name='Robin | MPFB body'
 out=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()
