@@ -393,14 +393,25 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
-    P = M['P']; kd2 = KDTree(len(Vsrc))
-    for k, q in enumerate(Vsrc): kd2.insert(tuple(q), k)          # map her skin to the smooth skin, not to the bridged cloth
+    # skin hidden only where the smooth skin is inside the user's fill AND > 15 mm (along the skin) from his line
+    srcs = np.unique(E[blocked].ravel()); dS = np.full(len(S), 1e9); dS[srcs] = 0.0
+    adjw = [[] for _ in S]
+    for (u, v) in E:
+        w = float(np.linalg.norm(S[u] - S[v])); adjw[u].append((v, w)); adjw[v].append((u, w))
+    h = [(0.0, int(i)) for i in srcs]; heapq.heapify(h)
+    while h:
+        d, v = heapq.heappop(h)
+        if d > dS[v]: continue
+        for u, w in adjw[v]:
+            if d + w < dS[u]: dS[u] = d + w; heapq.heappush(h, (d + w, u))
+    P = M['P']; kd2 = KDTree(len(S))
+    for k, q in enumerate(S): kd2.insert(tuple(q), k)
     kd2.balance()
     hide = np.zeros(len(P), bool)
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.006 and dist[k] > 0.016: hide[i] = True
+        if d < 0.008 and filled[k] and dS[k] > 0.015: hide[i] = True
     bpy.data.meshes.remove(me)
     return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
 
