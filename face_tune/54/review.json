@@ -1,0 +1,33 @@
+{
+  "closest": "G",
+  "differences": [
+    "عرض الفك السفلي",
+    "بروز عظام الوجنتين",
+    "سمك الرقبة الجانبي"
+  ],
+  "explanation": "يتطلب النموذج تعديلات طفيفة لزيادة تحديد ملامح الوجه الوسطى وتصغير عرض الرقبة ليتطابق مع المرجع الأنثوي.",
+  "values": {
+    "head-oval": 0.15,
+    "cheek-bones": 0.2,
+    "chin-width": -0.15,
+    "nose-point-width": -0.2,
+    "neck-scale-horiz": -0.2
+  },
+  "reasons": {
+    "head-oval": "لتحسين استطالة الوجه",
+    "cheek-bones": "لزيادة تحديد الوجنتين",
+    "chin-width": "لتنحيف قاعدة الذقن",
+    "nose-point-width": "لجعل طرف الأنف أدق",
+    "neck-scale-horiz": "لتقليل عرض الرقبة"
+  },
+  "confidence": "medium",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-oval": 0.15,
+    "cheek-bones": 0.2,
+    "chin-width": -0.15,
+    "nose-point-width": -0.2,
+    "neck-scale-horiz": -0.2
+  },
+  "values_rejected": {}
+}
