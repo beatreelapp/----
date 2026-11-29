@@ -1671,6 +1671,14 @@ if dress_objs:                                    # closer dress views: from the
     for nm,dv in (('dress_front',(0,-1,0)),('dress_34',(0.7071,-0.7071,0)),('dress_side',(1,0,0)),('dress_back',(0,1,0))):
         cam.location=dc+Vector(dv)*4; cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
         scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
+    # check view: the dress alone (body hidden), front
+    hidden=[o for o in scene.objects if o.type=='MESH' and o not in dress_objs and not o.hide_render]
+    for o in hidden: o.hide_render=True
+    cam.location=dc+Vector((0,-4,0)); cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/'dress_only.png'); bpy.ops.render.render(write_still=True)
+    cam.location=dc+Vector((0.7071,-0.7071,0))*4; cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.filepath=str(out/'dress_only34.png'); bpy.ops.render.render(write_still=True)
+    for o in hidden: o.hide_render=False
 print('ROBIN: skin renders done')
 # Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
 def face_ratios():
