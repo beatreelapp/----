@@ -1182,7 +1182,7 @@ def make_style_hair(density=110.0,style=1):
     rng=np.random.default_rng(13); n_try=int(area.sum()*1e4*density)
     ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
     R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
-    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5 if style==2 else np.clip(d/14.0+0.5,0,1)**1.2)   # style 2: hair thins out over ~7 mm at the border
+    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5 if style==2 else (lambda t:t*t*(3-2*t))(np.clip((d/14.0+0.5-0.25)/0.5,0,1)))   # style 2: hair thins out over ~7 mm at the border
     R=R[acc]; ti=ti[acc]; d=d[acc]
     hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
     N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
@@ -1204,7 +1204,7 @@ def make_style_hair(density=110.0,style=1):
                 extra.append(Pp+o)
         paths=paths+extra; st['follicle_copies']=len(extra)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
-    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.022,0.0035,0.0005),roughness=0.38))
+    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.035,0.0045,0.0006),roughness=0.45))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
     if style>=2:                                   # hair elastic at the tie (hides where the strands converge)
         from mathutils import Vector as _V

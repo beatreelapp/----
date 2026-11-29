@@ -8,7 +8,14 @@ def load(path='refs/hair_paint_grid.txt'):
         k, v = row.split('='); a = 0
         for t in v.split():
             c, n = t.split('x'); G[int(k), a:a + int(n)] = float(c) / 9; a += int(n)
-    return G
+    return smooth(G)
+
+def smooth(G, sigma=1.1):
+    # The painting is per vertex (~5 mm) on a 3 deg grid: blur it so the hairline is a smooth curve, not stair steps.
+    k = np.exp(-0.5 * (np.arange(-3, 4) / sigma) ** 2); k /= k.sum()
+    A = sum(np.roll(G, i, axis=1) * w for i, w in zip(range(-3, 4), k))           # azimuth wraps around
+    Gp = np.pad(A, ((3, 3), (0, 0)), mode='edge')
+    return sum(Gp[3 + i:3 + i + G.shape[0]] * w for i, w in zip(range(-3, 4), k))
 
 def density(G, Q_mm):
     """Q_mm: points in mm relative to the painter's head centre, Blender axes (x right, y back, z up)."""
