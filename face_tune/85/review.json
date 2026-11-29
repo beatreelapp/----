@@ -1,0 +1,27 @@
+{
+  "closest": "D dress=1.0",
+  "differences": [
+    "عرض الرأس والجبهة أوسع من المرجع",
+    "بروز وبروفايل الأنف يحتاج تعديل دقيق",
+    "عظام الخدين بحاجة لبروز أكثر"
+  ],
+  "explanation": "النموذج D يتشابه بشكل عام لكنه يحتاج ضبط أبعاد الرأس وبروز الأنف وعظام الخدين ليتطابق بشكل أفضل مع المرجع.",
+  "values": {
+    "head-scale-horiz": -0.15,
+    "nose-scale-depth": 0.1,
+    "cheek-bones": 0.15
+  },
+  "reasons": {
+    "head-scale-horiz": "تقليل عرض الرأس ليناسب المرجع",
+    "nose-scale-depth": "تحسين عمق وبروز الأنف",
+    "cheek-bones": "إبراز عظام الخد لملاءمة المرجع"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "head-scale-horiz": -0.15,
+    "nose-scale-depth": 0.1,
+    "cheek-bones": 0.15
+  },
+  "values_rejected": {}
+}
