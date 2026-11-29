@@ -48,22 +48,22 @@ def measure(body, rig):
     print('ROBIN: dress skin', int(skin.sum()), 'groups', sorted(set(dom[skin].tolist()))[:12], flush=True)
     torso = skin & np.isin(dom, TORSO)
     xc = float(np.median(P[torso, 0]))
-    zs = P[torso, 2]; z0, z1 = np.percentile(zs, 2), np.percentile(zs, 98)
-    widths = []
-    for z in np.linspace(z0 + 0.1 * (z1 - z0), z0 + 0.7 * (z1 - z0), 60):
-        s = torso & (np.abs(P[:, 2] - z) < 0.006)
-        if s.sum() > 10: widths.append((np.ptp(P[s, 0]), z))
-    waist_z = min(widths)[1]
     print('ROBIN: dress measure', 'torso', int(torso.sum()), 'groups', sorted(set(dom[torso].tolist()))[:20], flush=True)
     br = skin & np.isin(dom, ('breast.L', 'breast.R'))
     if not br.any():                                   # fallback: front-most torso point above the waist, off the midline
-        br = torso & (P[:, 2] > waist_z + 0.05) & (np.abs(P[:, 0] - xc) > 0.03)
+        br = torso & (P[:, 2] > np.median(P[torso, 2])) & (np.abs(P[:, 0] - xc) > 0.03)
     apex = P[br][np.argmin(P[br, 1])]
     sw = lambda pre: np.array([d.startswith(pre) for d in dom])
     arm = skin & sw('upperarm01')
     armpit_z = float(np.percentile(P[arm, 2], 3)) if arm.any() else float(apex[2] + 0.08)
     legs = skin & sw('upperleg')
-    crotch_z = float(P[legs & (np.abs(P[:, 0] - xc) < 0.03), 2].max()) if (legs & (np.abs(P[:, 0] - xc) < 0.03)).any() else waist_z - 0.2
+    noarm = skin & ~np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal', 'shoulder')) for d in dom])
+    crotch_z = float(P[legs & (np.abs(P[:, 0] - xc) < 0.03), 2].max()) if (legs & (np.abs(P[:, 0] - xc) < 0.03)).any() else float(apex[2]) - 0.42
+    widths = []
+    for z in np.linspace(crotch_z + 0.10, apex[2] - 0.07, 50):
+        sl = noarm & (np.abs(P[:, 2] - z) < 0.005)
+        if sl.sum() > 10: widths.append((float(np.ptp(P[sl, 0])), float(z)))
+    waist_z = min(widths)[1]
     return dict(P=P, dom=dom, skin=skin, torso=torso, xc=xc, waist_z=float(waist_z), apex=apex, armpit_z=armpit_z, crotch_z=crotch_z)
 
 
@@ -89,25 +89,58 @@ def _obj_from(name, verts, faces):
     ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); return ob
 
 
-def make_bodice(body, M, lift=0.003, neck_above_apex=0.045, strap_inner=0.075):
+def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
+    import bmesh
+    from mathutils.bvhtree import BVHTree
     P, torso, xc = M['P'], M['torso'], M['xc']; apex = M['apex']; wz = M['waist_z']
     ymid = float(np.median(P[torso & (np.abs(P[:, 2] - apex[2]) < 0.02), 1]))
-    front = P[:, 1] < ymid
-    top_front = apex[2] + neck_above_apex; top_back = apex[2] + neck_above_apex + 0.01
-    strap = np.abs(P[:, 0] - xc) > strap_inner
-    inside = torso & (P[:, 2] > wz - 0.004) & np.where(front, (P[:, 2] < top_front) | strap, (P[:, 2] < top_back) | strap)
-    inside &= ~np.isin(M['dom'], ('neck01', 'neck02', 'neck03'))
+    top_front = float(apex[2] + neck_above_apex); top_back = top_front + 0.01
+    region = torso & (P[:, 2] > wz - 0.03) & ~np.isin(M['dom'], ('neck01', 'neck02', 'neck03'))
     me = body.data
-    faces = [list(p.vertices) for p in me.polygons if all(inside[list(p.vertices)])]
+    faces = [list(p.vertices) for p in me.polygons if all(region[list(p.vertices)])]
     used = sorted({i for f in faces for i in f}); remap = {v: k for k, v in enumerate(used)}
-    # normals of the body (outward), lift the bodice off the skin; less lift under the bust (shapes the bust)
     Nb = _vertex_normals(body, P)
     ctr = np.array([xc, ymid, (wz + apex[2]) / 2])
     sgn = np.sign(((P[used] - ctr) * Nb[used]).sum(1)); sgn[sgn == 0] = 1
-    under = np.exp(-((P[used, 2] - (apex[2] - 0.065)) / 0.012) ** 2) * (P[used, 1] < ymid)
-    off = (lift * (1 - 0.6 * under))[:, None] * Nb[used] * sgn[:, None]
-    ob = _obj_from('Robin | dress bodice', P[used] + off, [[remap[i] for i in f] for f in faces])
-    return ob, inside, dict(faces=len(faces), top_front=round(float(top_front), 3), waist_z=round(wz, 3))
+    V = P[used] + lift * Nb[used] * sgn[:, None]
+    F = [[remap[i] for i in f] for f in faces]
+    # fabric: Laplacian smoothing, then never closer than 'lift' to the skin -> spans the cleavage, no nipple bumps
+    bvh = BVHTree.FromPolygons([tuple(p) for p in P.tolist()], [tuple(p.vertices) for p in me.polygons])
+    nbr = [set() for _ in V]
+    for f in F:
+        for a in range(len(f)): nbr[f[a]].add(f[a - 1]); nbr[f[a]].add(f[(a + 1) % len(f)])
+    nbr = [list(n) for n in nbr]
+    for it in range(14):
+        avg = np.array([V[n].mean(0) if n else V[k] for k, n in enumerate(nbr)])
+        V = V * 0.4 + avg * 0.6
+        for k in range(len(V)):
+            loc, nrm, _, dist = bvh.find_nearest(V[k])
+            if loc is None: continue
+            d = np.array(V[k]) - np.array(loc); nn = np.array(nrm); nn *= np.sign(np.dot(nn, np.array(loc) - ctr)) or 1.0
+            if np.dot(d, nn) < lift: V[k] = np.array(loc) + nn * lift
+    bm = bmesh.new()
+    vv = [bm.verts.new(tuple(v)) for v in V]
+    for f in F:
+        try: bm.faces.new([vv[i] for i in f])
+        except ValueError: pass
+    bm.normal_update()
+    def cut(co, no):
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no)
+    cut((0, 0, wz), (0, 0, 1)); cut((0, 0, top_front), (0, 0, 1)); cut((0, 0, top_back), (0, 0, 1))
+    cut((xc + strap_inner, 0, 0), (1, 0, 0)); cut((xc - strap_inner, 0, 0), (1, 0, 0))
+    kill = []
+    for f in bm.faces:
+        c = f.calc_center_median(); front = c.y < ymid
+        if c.z < wz: kill.append(f); continue
+        if abs(c.x - xc) < strap_inner and c.z > (top_front if front else top_back): kill.append(f)
+    bmesh.ops.delete(bm, geom=kill, context='FACES')
+    loose = [v for v in bm.verts if not v.link_faces]; bmesh.ops.delete(bm, geom=loose, context='VERTS')
+    mesh = bpy.data.meshes.new('Robin | dress bodice'); bm.to_mesh(mesh); bm.free()
+    for p in mesh.polygons: p.use_smooth = True
+    ob = bpy.data.objects.new('Robin | dress bodice', mesh); bpy.context.scene.collection.objects.link(ob)
+    inside = region & (P[:, 2] > wz) & ~((np.abs(P[:, 0] - xc) < strap_inner) & (P[:, 2] > np.where(P[:, 1] < ymid, top_front, top_back)))
+    return ob, inside, dict(faces=len(mesh.polygons), top_front=round(top_front, 3), waist_z=round(wz, 3))
 
 
 def _radius_fn(P, sel, xc, yc):
