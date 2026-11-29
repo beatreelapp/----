@@ -224,6 +224,8 @@ def finish(body, rig, objs, hide_mask):
     idx = np.nonzero(hide_mask)[0].tolist()
     if idx: vg.add(idx, 1.0, 'REPLACE')
     mk = body.modifiers.new('Robin dress mask', 'MASK'); mk.vertex_group = vg.name; mk.invert_vertex_group = True
+    import os
+    if os.environ.get('ROBIN_DRESS_NOMASK'): mk.show_render = False; mk.show_viewport = False
     return len(idx)
 
 
