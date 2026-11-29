@@ -413,7 +413,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.008 and filled[k] and dS[k] > 0.012: hide[i] = True
+        if d < 0.006 and filled[k] and dS[k] > 0.02: hide[i] = True
     # the mask removes every face touching a hidden vertex (her faces are 1-2 cm): keep only vertices whose whole ring is hidden
     nbc = [[] for _ in P]
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
