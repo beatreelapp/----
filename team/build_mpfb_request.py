@@ -1071,7 +1071,9 @@ def hairline_field():
         AB=B-A; t=np.clip(((x-A[:,0])*AB[:,0]+(y-A[:,1])*AB[:,1])/(AB**2).sum(1),0,1)
         d=np.sqrt((A[:,0]+t*AB[:,0]-x)**2+(A[:,1]+t*AB[:,1]-y)**2).min(1)
         return np.where(inside,d,-d)
-    fx=np.array([0.0,0.02,0.04,0.05]); fz=np.array([T,T-0.001,T-0.003,T-0.002])
+    if brow_look.get('hair-style',0)>=2:           # rounded female hairline: gentle arch that curves down into the temple (no straight bar, no square corner)
+        fx=np.array([0.0,0.02,0.035,0.045,0.055,0.065]); fz=np.array([T,T-0.002,T-0.006,T-0.012,T-0.022,T-0.036])
+    else: fx=np.array([0.0,0.02,0.04,0.05]); fz=np.array([T,T-0.001,T-0.003,T-0.002])
     Bk=ref['back']; bc=np.array(Bk['nape_px'],float); bx=np.abs(bc[:,0]-Bk['center_x'])*sx; bz=z_top-(bc[:,1]-V['head_top_y'])*sz
     o=np.argsort(bx); bx,bz=bx[o],bz[o]
     def sd(Pts,N=None):
@@ -1082,7 +1084,9 @@ def hairline_field():
         s_back=(Pts[:,2]-np.interp(ax_,bx,bz,right=-1.0))*1000
         yc=(y_tip+y_back)/2+0.015                     # front/back by position (mesh normals point inward here)
         fr=np.clip((yc-Pts[:,1])/0.03,0,1); bk=np.clip((Pts[:,1]-yc)/0.03,0,1)
-        return np.minimum(s_side,np.minimum(s_front+(1-fr)*1000,s_back+(1-bk)*1000))   # front curve only on the front, nape curve only at the back
+        a,b=s_side,np.minimum(s_front+(1-fr)*1000,s_back+(1-bk)*1000)
+        if brow_look.get('hair-style',0)>=2: return -4.0*np.logaddexp(-a/4.0,-b/4.0)        # soft minimum: rounds the temple corner
+        return np.minimum(a,b)   # front curve only on the front, nape curve only at the back
     return sd,P,head
 def paint_field(fn,layers,mask_v):
     """Evaluate a 3D field per texel (scalp triangles are large, so per-vertex painting smears thin lines):
@@ -1168,7 +1172,7 @@ def make_style_hair(density=110.0,style=1):
     rng=np.random.default_rng(13); n_try=int(area.sum()*1e4*density)
     ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
     R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
-    d=sd(R); acc=rng.random(n_try)<np.clip((d+0.5)/3.0,0,1)
+    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5)   # style 2: hair thins out over ~7 mm at the border
     R=R[acc]; ti=ti[acc]; d=d[acc]
     hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
     N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
@@ -1182,8 +1186,18 @@ def make_style_hair(density=110.0,style=1):
     params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style==1 else 1.0,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
-    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.02,0.0015,0.0002)))
+    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.025,0.004,0.0006)))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
+    if style>=2:                                   # hair elastic at the tie (hides where the strands converge)
+        from mathutils import Vector as _V
+        tail0=np.array([p_[min(len(p_)-1,info.get('n_scalp',20)+2)] for p_ in paths[:200] if len(p_)>25]).mean(0)
+        ax=_V(tuple(tail0-tie)).normalized()
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.0085,minor_radius=0.0028,major_segments=32,minor_segments=10,location=tuple(tie+(tail0-tie)*0.15))
+        band=bpy.context.object; band.name='Robin hair tie'; band.rotation_mode='QUATERNION'; band.rotation_quaternion=ax.to_track_quat('Z','Y')
+        bm=bpy.data.materials.new('Robin hair tie'); bm.use_nodes=True; pb=bm.node_tree.nodes['Principled BSDF']
+        pb.inputs['Base Color'].default_value=(0.03,0.012,0.008,1); pb.inputs['Roughness'].default_value=0.6; band.data.materials.append(bm)
+        for pg in band.data.polygons: pg.use_smooth=True
+        bpy.context.view_layer.update(); bmw=band.matrix_world.copy(); band.parent=rig; band.parent_type='BONE'; band.parent_bone='head'; bpy.context.view_layer.update(); band.matrix_world=bmw
     painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04),0.55)],head)
     Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
     return ob,dict(st,strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
