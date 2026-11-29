@@ -1,0 +1,42 @@
+{
+  "closest": "D",
+  "differences": [
+    "عرض الفك والجمجمة الزائد",
+    "عمق الرأس من المنظور الجانبي",
+    "حجم العينين وضيق قاعدة الأنف"
+  ],
+  "explanation": "يظهر تراكب الخطوط (Overlay) أن الجمجمة في النموذج D أعمق بكثير من المرجع من الخلف، كما أن الفك أعرض بشكل ملحوظ عند الزوايا. المرجع يمتلك وجهاً بيضاوياً أكثر نحافة ورقبة أرفع.",
+  "values": {
+    "head-scale-depth": -0.25,
+    "head-scale-horiz": -0.15,
+    "head-oval": 0.2,
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.2,
+    "eye-scale": 0.1,
+    "nose-width2": -0.15,
+    "head-round": -0.1
+  },
+  "reasons": {
+    "head-scale-depth": "تقليل البروز الخلفي للجمجمة الواضح في تراكب البروفايل",
+    "head-scale-horiz": "تصغير عرض الرأس الكلي ليتناسب مع المرجع",
+    "head-oval": "لتحقيق شكل الوجه البيضاوي النحيف للمرجع",
+    "chin-width": "تنحيف منطقة الفك السفلي لتطابق الخط الأحمر في التراكب الأمامي",
+    "neck-scale-horiz": "الرقبة في النموذج الحالي أعرض من المرجع بشكل واضح",
+    "eye-scale": "زيادة طفيفة في حجم العين لتعويض صغرها مقارنة بالمرجع",
+    "nose-width2": "تضييق عرض قاعدة الأنف لتصبح أكثر دقة",
+    "head-round": "تقليل تدوير الوجه لزيادة النحافة الأنثوية"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-depth": -0.25,
+    "head-scale-horiz": -0.15,
+    "head-oval": 0.2,
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.2,
+    "eye-scale": 0.1,
+    "nose-width2": -0.15,
+    "head-round": -0.1
+  },
+  "values_rejected": {}
+}
