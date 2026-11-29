@@ -73,11 +73,28 @@ chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
 brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
+# Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
+# chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
+neck_lock=float(face_plan.pop('neck-lock',0) or 0)
+def _neck_mask():
+    ys=[]
+    for line in open(addon/'data'/'3dobjs'/'base.obj'):
+        if line.startswith('v '): ys.append(float(line.split()[2]))
+    ys=np.array(ys)[:len(body.data.vertices)]
+    t=np.clip((ys-5.85)/(6.2-5.85),0,1); return t*t*(3-2*t)
+neck_info={'lock':neck_lock,'masked':[]}
 for name,value in face_plan.items():
     found=face_target(name,value)
     if not found: raise ValueError('Unknown face control: '+name)
     for path,w in found:
-        if w: TargetService.load_target(body,str(path),weight=w)
+        if w:
+            key=TargetService.load_target(body,str(path),weight=w)
+            if neck_lock and name.startswith('chin-'):
+                import numpy as np
+                basis=body.data.shape_keys.reference_key; n=len(body.data.vertices)
+                a=np.empty(n*3); b=np.empty(n*3); key.data.foreach_get('co',a); basis.data.foreach_get('co',b)
+                m=np.repeat(_neck_mask(),3); key.data.foreach_set('co',b+(a-b)*m); body.data.update()
+                neck_info['masked'].append(key.name)
     print('ROBIN: face',name,value,[p.name for p,_ in found])
 def head_fit(strength,mode='head'):
     """Shape key that moves skull, chin/jaw and neck towards the outlines in refs/head_fit/contours.json.
@@ -1595,4 +1612,4 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
-(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info},indent=2))
+(out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info,'neck':neck_info},indent=2))
