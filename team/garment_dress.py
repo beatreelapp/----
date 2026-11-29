@@ -30,22 +30,22 @@ def _vertex_normals(obj, P):
     return N / (np.linalg.norm(N, axis=1)[:, None] + 1e-12)
 
 
-def _dominant_groups(body):
-    names = {g.index: g.name for g in body.vertex_groups}; dom = []
+def _dominant_groups(body, bones):
+    names = {g.index: g.name for g in body.vertex_groups if g.name in bones}; dom = []
     for v in body.data.vertices:
         best, bw = None, 0.0
         for g in v.groups:
             nm = names.get(g.group, '')
-            if g.weight > bw and nm not in ('body',) and not nm.startswith(('helper', 'joint', 'robin')): best, bw = nm, g.weight
+            if nm and g.weight > bw: best, bw = nm, g.weight
         dom.append(best or '')
     return np.array(dom)
 
 
-def measure(body):
-    P = _eval_positions(body); dom = _dominant_groups(body)
+def measure(body, rig):
+    P = _eval_positions(body); dom = _dominant_groups(body, {b.name for b in rig.data.bones})
     gid = body.vertex_groups['body'].index
     skin = np.array([any(g.group == gid and g.weight > 0.5 for g in v.groups) for v in body.data.vertices])
-    print('ROBIN: dress groups', len(body.vertex_groups), [g.name for g in body.vertex_groups][:60], 'skin', int(skin.sum()), 'dom sample', sorted(set(dom.tolist()))[:40], flush=True)
+    print('ROBIN: dress skin', int(skin.sum()), 'groups', sorted(set(dom[skin].tolist()))[:12], flush=True)
     torso = skin & np.isin(dom, TORSO)
     xc = float(np.median(P[torso, 0]))
     zs = P[torso, 2]; z0, z1 = np.percentile(zs, 2), np.percentile(zs, 98)
@@ -184,7 +184,7 @@ def finish(body, rig, objs, hide_mask):
 
 
 def build(body, rig):
-    M = measure(body)
+    M = measure(body, rig)
     bod, inside, bi = make_bodice(body, M)
     sk, si = make_skirt(body, M)
     # skin hidden: bodice region shrunk by one ring (no gap at the neckline/armholes) + hips under the skirt top
