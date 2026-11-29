@@ -372,14 +372,28 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
             if nd < dist[u]: dist[u] = nd; heapq.heappush(h, (nd, u))
     t = np.clip(dist / 0.012, 0, 1); t = t * t * (3 - 2 * t)
     want = edge_lift + (lift - edge_lift) * t; Vs = V.copy()
-    V = V + want[:, None] * Nv
+    # the cloth rests on a softened copy of her skin (nipples and small dips do not show through fabric)
+    nbr0 = [np.array(n) for n in nb]
+    for it in range(30):
+        avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
+        Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.3)
+        avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
+        Vs = Vs - 0.53 * (avg - Vs) * (t[:, None] > 0.3)
+    V = Vs + want[:, None] * Nv
     # fabric bridges small dips and bumps (cleavage, nipples): smooth the inside, never closer than 'want' to its own skin point
     nbr = [np.array(n) for n in nb]; inner = t > 0.6
     for it in range(10):
         avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
         V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
-    ob = _obj_from('Robin | dress bodice', V, F)
+    lip_map = {}
+    Vl = list(V)
+    for i in top_edge: lip_map[i] = len(Vl); Vl.append(V[i] - Nv[i] * 0.007)
+    Fl = list(F)
+    for e, c in ec2.items():
+        if c == 1 and e[0] in lip_map and e[1] in lip_map:
+            Fl.append([e[0], e[1], lip_map[e[1]], lip_map[e[0]]])
+    ob = _obj_from('Robin | dress bodice', np.array(Vl), Fl)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
     P = M['P']; kd2 = KDTree(len(V))
@@ -389,7 +403,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.02 and dist[k] > 0.009: hide[i] = True
+        if d < 0.008 and dist[k] > 0.014: hide[i] = True
     bpy.data.meshes.remove(me)
     return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
 
