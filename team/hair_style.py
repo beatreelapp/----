@@ -59,7 +59,7 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
     front = (sd_mm < params['front_depth_mm']) & (roots[:, 1] < info['y_split'])
     grp = np.where(front, np.where(roots[:, 0] > xc, 1, 2), 0)          # 0 ponytail, 1 left strand, 2 right strand
     keep = ~part
-    baby = (grp == 0) & (sd_mm < 4.0) & (rng.random(len(roots)) < 0.12)
+    baby = (grp == 0) & (sd_mm < 4.0) & (rng.random(len(roots)) < params.get('baby_frac', 0.12))
     stats = {'pony': int(((grp == 0) & keep & ~baby).sum()), 'left': int(((grp == 1) & keep).sum()), 'right': int(((grp == 2) & keep).sum()), 'baby': int((baby & keep).sum())}
     out = []
     NS, NT = params['n_scalp'], params['n_tail']
@@ -67,6 +67,7 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
     def pony_guide(r, n):
         p = r + n * 0.0005; pts = [r.copy(), p.copy()]
         layer0 = rng.uniform(0.0012, 0.0025) if not params.get('flat') else rng.uniform(0.0008, 0.0016)   # slicked back: flat to the scalp
+        lift_k = rng.uniform(0.5, 1.0)
         for _ in range(120):
             to = tie - p; dist = np.linalg.norm(to)
             if dist < 0.009: break
@@ -74,7 +75,8 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
             d = _tangent(to / dist, nn)
             p = p + d * min(0.004, dist)
             vol = 0.004 * np.exp(-dist / (0.03 if not params.get('flat') else 0.015))                            # soft volume near the tie
-            p, _ = col.push(p, layer0 + vol); pts.append(p.copy())
+            lift = params.get('volume_mm', 0) / 1000 * lift_k * min(1.0, (len(pts) - 1) / 5)                   # full, lifted hair (not glued to the scalp)
+            p, _ = col.push(p, layer0 + vol + lift); pts.append(p.copy())
         ring = tie + _tangent(p - tie, np.array([0, 1.0, 0.3]) / np.linalg.norm([0, 1, 0.3])) * 0.007
         pts.append(ring)
         return _resample(np.array(pts), NS)

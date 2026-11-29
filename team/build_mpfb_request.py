@@ -1017,6 +1017,7 @@ def scalp_matte(W,size=1024):
     walk(skin_mat.node_tree,set())
     return hooked
 hairline_checks={}
+hair_outline_info={}
 def hairline_field():
     """Signed distance (mm, + inside the hair) to the hairline taken from refs/hairline_views.json:
     side view polygon (temple, sideburn, around the ear, nape at the side), front view curve (forehead) and
@@ -1174,15 +1175,67 @@ def make_style_hair(density=110.0,style=1):
             dens=hair_paint.density(Gp,(np.asarray(Pts)-c_paint)*1000)*(sd_old(Pts)>-25.0)   # guard: never on the face/jaw
             return (dens-0.5)*14.0
         density=135.0
+    if style>=4:                                  # style 4: the user's drawn outline (refs/hair_outline.txt) is the hairline, exactly
+        import hair_outline
+        from mathutils.kdtree import KDTree
+        c_paint=np.array([0.0,-0.0895,1.4581])
+        L=[hair_outline.to_blender(l)/1000.0+c_paint for l in hair_outline.load()]
+        A=np.concatenate([l[:-1] for l in L]); B=np.concatenate([l[1:] for l in L])
+        me0=body.data; E=np.array([tuple(e.vertices) for e in me0.edges]); E=E[head[E[:,0]]&head[E[:,1]]]
+        def segdist(p1,q1,p2,q2):          # vectorised closest distance between segments p1q1 (n) and p2q2 (n)
+            d1=q1-p1; d2=q2-p2; r=p1-p2; a=(d1*d1).sum(1)+1e-12; e=(d2*d2).sum(1)+1e-12; f=(d2*r).sum(1); c=(d1*r).sum(1); b=(d1*d2).sum(1); den=a*e-b*b
+            sP=np.where(den>1e-12,np.clip((b*f-c*e)/np.maximum(den,1e-12),0,1),0.0); t=(b*sP+f)/e
+            sP=np.where(t<0,np.clip(-c/a,0,1),np.where(t>1,np.clip((b-c)/a,0,1),sP)); t=np.clip(t,0,1)
+            x=p1+d1*sP[:,None]-p2-d2*t[:,None]; return np.sqrt((x*x).sum(1))
+        blocked=np.zeros(len(E),bool); mid=(P[E[:,0]]+P[E[:,1]])/2; elen=np.linalg.norm(P[E[:,0]]-P[E[:,1]],axis=1)
+        for a_,b_ in zip(A,B):
+            near=np.nonzero(np.linalg.norm(mid-(a_+b_)/2,axis=1)<elen/2+np.linalg.norm(b_-a_)/2+0.004)[0]
+            if len(near): blocked[near]|=segdist(P[E[near,0]],P[E[near,1]],np.repeat(a_[None],len(near),0),np.repeat(b_[None],len(near),0))<0.0025
+        adj=[[] for _ in range(len(P))]
+        for (u,v),bl in zip(E,blocked):
+            if not bl: adj[u].append(v); adj[v].append(u)
+        hv=np.nonzero(head)[0]; top=int(hv[np.argmax(P[hv,2])]); filled=np.zeros(len(P),bool); filled[top]=True; st=[top]
+        while st:
+            v=st.pop()
+            for u in adj[v]:
+                if not filled[u]: filled[u]=True; st.append(u)
+        # active segments = the ones that really separate hair from skin; each knows which side is hair
+        kd=KDTree(len(hv))
+        for k,i in enumerate(hv): kd.insert(P[i],k)
+        kd.balance(); side=np.zeros_like(A); act=np.zeros(len(A),bool)
+        for k,(a_,b_) in enumerate(zip(A,B)):
+            m=(a_+b_)/2; got=[hv[i] for _,i,_ in kd.find_range(m,0.012)]
+            if not got: continue
+            fi=[i for i in got if filled[i]]; ni=[i for i in got if not filled[i]]
+            if fi and ni:
+                t_=(b_-a_)/(np.linalg.norm(b_-a_)+1e-12); w=P[fi].mean(0)-P[ni].mean(0); w-=t_*np.dot(w,t_)
+                side[k]=w/(np.linalg.norm(w)+1e-12); act[k]=True
+        A2,B2,S2=A[act],B[act],side[act]
+        fill_frac=float(filled[hv].mean()); outline_info={'segments':int(len(A)),'active':int(act.sum()),'filled_head_verts':int(filled[hv].sum()),'filled_frac':round(fill_frac,3)}
+        if fill_frac>0.8: raise RuntimeError('Hair outline leaks (fill covers the face) '+str(outline_info))
+        def sd(Pts,N=None):
+            Pts=np.asarray(Pts); out=np.full(len(Pts),-30.0)
+            for i0 in range(0,len(Pts),20000):
+                Q=Pts[i0:i0+20000]; best=np.full(len(Q),1e9); sg=np.zeros(len(Q))
+                for a_,b_,s_ in zip(A2,B2,S2):
+                    ab=b_-a_; t=np.clip(((Q-a_)@ab)/(ab@ab+1e-12),0,1); c=a_+t[:,None]*ab; dv=Q-c; dd=np.linalg.norm(dv,axis=1)
+                    upd=dd<best; best[upd]=dd[upd]; sg[upd]=np.sign(dv[upd]@s_+1e-12)
+                # far from the line: take the fill of the nearest head vertex
+                far=best>0.012
+                if far.any():
+                    sg[far]=[1.0 if filled[hv[kd.find(q)[1]]] else -1.0 for q in Q[far]]
+                out[i0:i0+20000]=sg*best*1000
+            return out
+        hair_outline_info.update(outline_info)
     me=body.data; me.calc_loop_triangles()
     tris=np.array([tuple(t.vertices) for t in me.loop_triangles if all(head[list(t.vertices)])])
     T0,T1,T2=P[tris[:,0]],P[tris[:,1]],P[tris[:,2]]
-    keep=sd((T0+T1+T2)/3)>(-3.0 if style<3 else -6.9); tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
+    keep=sd((T0+T1+T2)/3)>(-3.0 if style<3 else -6.9 if style==3 else -12.0); tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
     area=np.linalg.norm(np.cross(T1-T0,T2-T0),axis=1)/2
     rng=np.random.default_rng(13); n_try=int(area.sum()*1e4*density)
     ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
     R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
-    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5 if style==2 else (lambda t:t*t*(3-2*t))(np.clip((d/14.0+0.5-0.25)/0.5,0,1)))   # style 2: hair thins out over ~7 mm at the border
+    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5 if style==2 else (lambda t:t*t*(3-2*t))(np.clip((d/14.0+0.5-0.25)/0.5,0,1)) if style==3 else (lambda t:t*t*(3-2*t))(np.clip((d+1.0)/4.0,0,1)))   # style 2: hair thins out over ~7 mm at the border
     R=R[acc]; ti=ti[acc]; d=d[acc]
     hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
     N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
@@ -1193,7 +1246,7 @@ def make_style_hair(density=110.0,style=1):
     tie=q+(q-ctr)/np.linalg.norm(q-ctr)*0.007
     ear_y=float(hairline_checks.get('ear_top_front_y',ctr[1]-0.005))
     info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
-    params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style==1 else 1.0,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
+    params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style in (1,4) else 1.0,volume_mm=6.0 if style>=4 else 0.0,baby_frac=0.12 if style<3 else 0.35,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
     if style>=3:                                  # follicular units: 1-3 hairs from the same spot, like a real scalp (~150k hairs)
         extra=[]
@@ -1203,7 +1256,7 @@ def make_style_hair(density=110.0,style=1):
                 t0=Pp[1]-Pp[0]; t0=t0/(np.linalg.norm(t0)+1e-12); o=rng.normal(0,1,3); o-=t0*np.dot(o,t0); o*=rng.uniform(0.00018,0.0004)/(np.linalg.norm(o)+1e-12)
                 extra.append(Pp+o)
         paths=paths+extra; st['follicle_copies']=len(extra)
-    ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
+    ob=hair_gen.make_curves_object(paths,0.000042,0.000015,root_fade_mm=4.0 if style>=3 else 0.0)
     ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.035,0.0045,0.0006),roughness=0.45))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
     if style>=2:                                   # hair elastic at the tie (hides where the strands converge)
@@ -1216,9 +1269,9 @@ def make_style_hair(density=110.0,style=1):
         pb.inputs['Base Color'].default_value=(0.03,0.012,0.008,1); pb.inputs['Roughness'].default_value=0.6; band.data.materials.append(bm)
         for pg in band.data.polygons: pg.use_smooth=True
         bpy.context.view_layer.update(); bmw=band.matrix_world.copy(); band.parent=rig; band.parent_type='BONE'; band.parent_bone='head'; bpy.context.view_layer.update(); band.matrix_world=bmw
-    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04) if style==2 else (0.14,0.05,0.03),0.55 if style<3 else 0.75)],head)
+    painted=paint_field(sd,[((lambda dd:np.clip(dd/2.5,0,1)) if style<3 else (lambda dd:np.clip((dd-3.0)/4.0,0,1)),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04) if style==2 else (0.16,0.06,0.035),0.55 if style<3 else 0.45)],head)   # style 3: scalp tint only under dense hair
     Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
-    return ob,dict(st,strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
+    return ob,dict(st,outline=dict(hair_outline_info),strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
 def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
     """Long wavy hair with a centre part on the approved hairline (refs/hairline_*): Blender hair curves with the
     physically based Principled Hair BSDF (melanin), guides that fall with gravity and slide over the head and
