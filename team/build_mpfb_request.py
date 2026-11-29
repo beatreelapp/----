@@ -1126,7 +1126,7 @@ def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
     # scalp under the hair: hair-coloured and matte, so the parting and gaps never show bright skin
     def scalp_w(d): return np.clip(d/2.5,0,1)
-    painted=paint_field(sd,[(scalp_w,(0.32,0.14,0.07),0.6)],head)
+    painted=paint_field(sd,[(scalp_w,(0.5,0.33,0.26),0.45)],head)
     Nv=np.array([tuple(v.normal) for v in me.vertices]); Wv=np.zeros(len(P)); hv=np.nonzero(head)[0]; Wv[hv]=np.clip(sd(P[hv])/2.5,0,1)
     matte=scalp_matte(Wv)
     return ob,{'strands':len(paths),'guides':ng,'points':int(sum(len(p) for p in paths)),'melanin':melanin,'redness':redness,'scalp_tris':painted,'matte':matte}
@@ -1362,11 +1362,14 @@ scene.cycles.samples=16
 scene.render.threads_mode='AUTO'
 scene.render.resolution_x=scene.render.resolution_y=600
 scene.cycles.use_denoising=True
+if hair_obj:   # hair: more samples and an edge-keeping denoiser (the default one smeared the strands)
+    scene.cycles.samples=40; scene.cycles.denoising_prefilter='ACCURATE'; scene.cycles.denoising_input_passes='RGB_ALBEDO_NORMAL'
 world=scene.world or bpy.data.worlds.new('World'); scene.world=world; world.use_nodes=True
 bg=world.node_tree.nodes.get('Background'); bg.inputs[0].default_value=(0.55,0.55,0.58,1); bg.inputs[1].default_value=0.45
 bpy.ops.object.light_add(type='AREA',location=(center.x-1.2,center.y-2.5,hi.z+0.3)); key=bpy.context.object
 key.data.energy=350; key.data.size=2.5; key.rotation_euler=(center-key.location).to_track_quat('-Z','Y').to_euler()
-scene.render.filepath=str(out/'face_skin.png'); bpy.ops.render.render(write_still=True)
+scene.render.filepath=str(out/'face_skin.png')
+if not hair_obj: bpy.ops.render.render(write_still=True)
 head_box=[p for p in pts if p.z>head_lo]
 hy0,hy1=min(p.y for p in head_box),max(p.y for p in head_box)
 face_c=Vector((center.x,(hy0+hy1)/2,(hi.z+head_lo)/2))
@@ -1380,7 +1383,7 @@ bpy.ops.object.light_add(type='AREA',location=face_c+Vector((1.8,-1.4,0.2))); fi
 fill.data.energy=90; fill.data.size=2.0; fill.rotation_euler=(face_c-fill.location).to_track_quat('-Z','Y').to_euler()
 bpy.ops.object.light_add(type='AREA',location=face_c+Vector((0.9,1.8,0.9))); rim=bpy.context.object
 rim.data.energy=260; rim.data.size=0.8; rim.rotation_euler=(face_c-rim.location).to_track_quat('-Z','Y').to_euler()
-for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0)))+((('face_back_skin',(0,1,0)),('face_back34_skin',(-0.7071,0.7071,0)),('face_top_skin',(0,-0.02,1))) if (hair_obj or brow_look['hair-guide']>0) else ()):
+for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0)))+((('face_back_skin',(0,1,0)),('face_back34_skin',(-0.7071,0.7071,0)),('face_top_skin',(0,-0.02,1)))[:1 if hair_obj else 3] if (hair_obj or brow_look['hair-guide']>0) else ()):
     cam.location=face_c+Vector(direction)*4
     cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
@@ -1389,7 +1392,8 @@ tip=min(head_pts,key=lambda p:p.y)
 nose_c=Vector((center.x,tip.y,tip.z+0.01))
 cam.data.ortho_scale=0.16
 cam.location=nose_c+Vector((-4,0,0)); cam.rotation_euler=(nose_c-cam.location).to_track_quat('-Z','Y').to_euler()
-scene.render.filepath=str(out/'face_nose_side_skin.png'); bpy.ops.render.render(write_still=True)
+scene.render.filepath=str(out/'face_nose_side_skin.png')
+if not hair_obj: bpy.ops.render.render(write_still=True)
 cam.data.ortho_scale=0.13
 close_c=Vector((center.x,tip.y,tip.z+0.005))
 cam.location=close_c+Vector((0,-4,0)); cam.rotation_euler=(close_c-cam.location).to_track_quat('-Z','Y').to_euler()
@@ -1456,7 +1460,8 @@ cam.data.ortho_scale=(hi.z-head_lo)*1.1
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.resolution_x=540; scene.render.resolution_y=800
-scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
+scene.render.filepath=str(out/'front_skin.png')
+if not hair_obj: bpy.ops.render.render(write_still=True)
 print('ROBIN: skin renders done')
 # Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
 def face_ratios():
