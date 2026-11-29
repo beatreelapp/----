@@ -72,7 +72,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 # Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
 # chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
@@ -1632,4 +1632,23 @@ def face_ratios():
 try: ratios=face_ratios()
 except Exception as exc: ratios={'error':repr(exc)}
 print('ROBIN: face ratios',ratios)
+# Head export for the user's hairline painter (small JSON: head + upper neck, base-mesh vertex ids, current hairline field).
+if brow_look.get('head-export',0)>0:
+    import numpy as np
+    try:
+        sd_fn,Ph,headm=hairline_field()
+        eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eyez=float(eL.z)
+        me=body.data; me.calc_loop_triangles()
+        gid=body.vertex_groups['body'].index
+        skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+        sel=skin&(Ph[:,2]>eyez-0.17)
+        tris=[tuple(t.vertices) for t in me.loop_triangles if all(sel[list(t.vertices)])]
+        used=sorted(set(i for t in tris for i in t)); remap={v:k for k,v in enumerate(used)}
+        Q=Ph[used]; c=Q.mean(0); sdv=sd_fn(Q)
+        exp={'ids':used,'pos':np.round((Q-c)*1000,1).tolist(),'tri':[[remap[i] for i in t] for t in tris],
+             'sd_mm':np.round(sdv,1).tolist(),'center_m':c.round(4).tolist(),'eye_z_mm':round((eyez-c[2])*1000,1),
+             'xc_mm':round((float(eL.x+(rig.matrix_world@rig.pose.bones['eye.R'].head).x)/2-c[0])*1000,1)}
+        (out/'head_mesh.json').write_text(json.dumps(exp,separators=(',',':')))
+        print('ROBIN: head export',len(used),'verts',len(tris),'tris')
+    except Exception as exc: print('ROBIN: head export failed',repr(exc))
 (out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info,'neck':neck_info},indent=2))
