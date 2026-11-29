@@ -1166,15 +1166,23 @@ def make_style_hair(density=110.0,style=1):
     import numpy as np, sys
     sys.path.insert(0,str(pathlib.Path('team').resolve())); import hair_gen, hair_style
     sd,P,head=hairline_field()
+    if style>=3:                                  # style 3: the user's own density painting (refs/hair_paint_grid.txt) is the hair map
+        import hair_paint
+        Gp=hair_paint.load(); c_paint=np.array([0.0,-0.0895,1.4581])   # painter head centre (build 73 head export)
+        sd_old=sd
+        def sd(Pts,N=None):
+            dens=hair_paint.density(Gp,(np.asarray(Pts)-c_paint)*1000)*(sd_old(Pts)>-25.0)   # guard: never on the face/jaw
+            return (dens-0.5)*14.0
+        density=135.0
     me=body.data; me.calc_loop_triangles()
     tris=np.array([tuple(t.vertices) for t in me.loop_triangles if all(head[list(t.vertices)])])
     T0,T1,T2=P[tris[:,0]],P[tris[:,1]],P[tris[:,2]]
-    keep=sd((T0+T1+T2)/3)>-3.0; tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
+    keep=sd((T0+T1+T2)/3)>(-3.0 if style<3 else -6.9); tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
     area=np.linalg.norm(np.cross(T1-T0,T2-T0),axis=1)/2
     rng=np.random.default_rng(13); n_try=int(area.sum()*1e4*density)
     ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
     R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
-    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5)   # style 2: hair thins out over ~7 mm at the border
+    d=sd(R); acc=rng.random(n_try)<(np.clip((d+0.5)/3.0,0,1) if style==1 else np.clip((d+1.0)/7.0,0,1)**1.5 if style==2 else np.clip(d/14.0+0.5,0,1)**1.2)   # style 2: hair thins out over ~7 mm at the border
     R=R[acc]; ti=ti[acc]; d=d[acc]
     hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
     N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
@@ -1187,6 +1195,14 @@ def make_style_hair(density=110.0,style=1):
     info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
     params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style==1 else 1.0,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
+    if style>=3:                                  # follicular units: 1-3 hairs from the same spot, like a real scalp (~150k hairs)
+        extra=[]
+        for Pp in paths:
+            if len(Pp)<6: continue
+            for _ in range(rng.choice([0,1,2],p=[0.3,0.4,0.3])):
+                t0=Pp[1]-Pp[0]; t0=t0/(np.linalg.norm(t0)+1e-12); o=rng.normal(0,1,3); o-=t0*np.dot(o,t0); o*=rng.uniform(0.00018,0.0004)/(np.linalg.norm(o)+1e-12)
+                extra.append(Pp+o)
+        paths=paths+extra; st['follicle_copies']=len(extra)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
     ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.022,0.0035,0.0005),roughness=0.38))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
@@ -1200,7 +1216,7 @@ def make_style_hair(density=110.0,style=1):
         pb.inputs['Base Color'].default_value=(0.03,0.012,0.008,1); pb.inputs['Roughness'].default_value=0.6; band.data.materials.append(bm)
         for pg in band.data.polygons: pg.use_smooth=True
         bpy.context.view_layer.update(); bmw=band.matrix_world.copy(); band.parent=rig; band.parent_type='BONE'; band.parent_bone='head'; bpy.context.view_layer.update(); band.matrix_world=bmw
-    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04),0.55)],head)
+    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04) if style==2 else (0.14,0.05,0.03),0.55 if style<3 else 0.75)],head)
     Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
     return ob,dict(st,strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
 def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
