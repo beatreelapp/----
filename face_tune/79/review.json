@@ -1,0 +1,27 @@
+{
+  "closest": "D",
+  "differences": [
+    "شكل الأنف يحتاج تعديل دقيق في الطول",
+    "عرض الذقن يحتاج تقليل طفيف",
+    "عظام الخدين بحاجة لرفع محدد"
+  ],
+  "explanation": "النموذج الحالي يتطابق بشكل عام مع المرجع ولكن يتطلب تحسينات خفيفة على أبعاد الأنف والذقن والخدين لتحقيق التوافق المطلوب.",
+  "values": {
+    "nose-scale-vert": 0.15,
+    "chin-width": -0.15,
+    "cheek-bones": 0.2
+  },
+  "reasons": {
+    "nose-scale-vert": "ضبط طول الأنف ليتناسب مع المرجع",
+    "chin-width": "تقليل عرض الذقن لمظهر أكثر تناسقاً",
+    "cheek-bones": "رفع الخدين قليلاً لتحسين البروز"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "nose-scale-vert": 0.15,
+    "chin-width": -0.15,
+    "cheek-bones": 0.2
+  },
+  "values_rejected": {}
+}
