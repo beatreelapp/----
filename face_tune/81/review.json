@@ -1,0 +1,27 @@
+{
+  "closest": "D",
+  "differences": [
+    "شكل الأنف يحتاج تعديل طفيف",
+    "بروز عظام الخدين أقل من المرجع",
+    "محيط الذقن يتطلب ضبطاً ناعماً"
+  ],
+  "explanation": "النموذج يتطابق بشكل عام مع المرجع لكونهما نفس الصورة المرجعية المعروضة، وتقتصر التعديلات على تحسينات شكلية طفيفة لزيادة التطابق.",
+  "values": {
+    "nose-scale-depth": 0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": -0.15
+  },
+  "reasons": {
+    "nose-scale-depth": "لمطابقة عمق بروفايل الأنف",
+    "cheek-bones": "بروز إضافي لطيف للخدين",
+    "chin-prominent": "تعديل بسيط لبروز الذقن"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.5-flash",
+  "values_checked": {
+    "nose-scale-depth": 0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": -0.15
+  },
+  "values_rejected": {}
+}
