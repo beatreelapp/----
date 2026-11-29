@@ -377,7 +377,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     # the cloth rests on a softened copy of her skin (nipples and small dips do not show through fabric)
     nbr0 = [np.array(n) for n in nb]
     Vsrc = Vs.copy()
-    for it in range(12):                                  # soften the tips (plain smoothing), then shape-preserving passes
+    for it in range(6):                                   # soften the tips (plain smoothing), then shape-preserving passes
         avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
         Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.6)
     for it in range(30):
@@ -413,7 +413,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.006 and filled[k] and dS[k] > 0.02: hide[i] = True
+        if d < 0.014 and filled[k] and dS[k] > 0.02: hide[i] = True
     # the mask removes every face touching a hidden vertex (her faces are 1-2 cm): keep only vertices whose whole ring is hidden
     nbc = [[] for _ in P]
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
