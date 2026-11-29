@@ -94,46 +94,19 @@
     425
    ],
    [
-    400,
-    380
+    250,
+    430
    ],
    [
-    377,
-    320
+    250,
+    -200
    ],
    [
-    365,
-    270
-   ],
-   [
-    365,
-    220
-   ],
-   [
-    375,
-    175
-   ],
-   [
-    395,
-    140
-   ],
-   [
-    430,
-    110
-   ],
-   [
-    475,
-    92
-   ],
-   [
-    525,
-    87
-   ],
-   [
-    575,
-    92
+    640,
+    -200
    ]
-  ]
+  ],
+  "note": "Only the hairline is traced; above and behind it the region is open, so the head silhouette (which differs from Robin) never cuts hair."
  },
  "front": {
   "center_x": 190,
