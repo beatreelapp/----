@@ -1,0 +1,33 @@
+{
+  "closest": "G",
+  "differences": [
+    "عرض الفك السفلي",
+    "بروز عظام الوجنتين",
+    "استقامة جسر الأنف"
+  ],
+  "explanation": "النموذج G يظهر توافقاً جيداً في النسب العامة، لكنه يحتاج لبعض التنحيف في الجزء السفلي من الوجه وتعديل زوايا الأنف ليتطابق مع المرجع الأنثوي.",
+  "values": {
+    "head-oval": 0.15,
+    "nose-width1": -0.12,
+    "chin-width": -0.1,
+    "cheek-bones": 0.08,
+    "neck-scale-horiz": -0.15
+  },
+  "reasons": {
+    "head-oval": "لتقليل عرض الوجه وجعله أكثر بيضاوية",
+    "nose-width1": "لتنحيف جسر الأنف العلوي قليلاً",
+    "chin-width": "لجعل الذقن أكثر دقة ونعومة",
+    "cheek-bones": "لإبراز الوجنتين بشكل طفيف",
+    "neck-scale-horiz": "لتنحيف الرقبة لتناسب المرجع"
+  },
+  "confidence": "medium",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-oval": 0.15,
+    "nose-width1": -0.12,
+    "chin-width": -0.1,
+    "cheek-bones": 0.08,
+    "neck-scale-horiz": -0.15
+  },
+  "values_rejected": {}
+}
