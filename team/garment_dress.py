@@ -73,9 +73,9 @@ def dress_material(dot_rgb=(0.72, 0.12, 0.13)):
     bs.inputs['Roughness'].default_value = 0.78
     for k, v in (('Sheen Weight', 0.35), ('Sheen Roughness', 0.6)):
         if k in bs.inputs: bs.inputs[k].default_value = v
-    tc = nt.nodes.new('ShaderNodeTexCoord'); vor = nt.nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 38.0
+    tc = nt.nodes.new('ShaderNodeTexCoord'); vor = nt.nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 30.0
     vor.inputs['Randomness'].default_value = 0.85
-    mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.11; mr.inputs['From Max'].default_value = 0.135
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.13; mr.inputs['From Max'].default_value = 0.155
     mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'
     mix.inputs[6].default_value = dot_rgb + (1,); mix.inputs[7].default_value = (0.86, 0.84, 0.81, 1)
     nt.links.new(tc.outputs['Object'], vor.inputs['Vector']); nt.links.new(vor.outputs['Distance'], mr.inputs['Value'])
@@ -95,7 +95,9 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
     P, torso, xc = M['P'], M['torso'], M['xc']; apex = M['apex']; wz = M['waist_z']
     ymid = float(np.median(P[torso & (np.abs(P[:, 2] - apex[2]) < 0.02), 1]))
     top_front = float(apex[2] + neck_above_apex); top_back = top_front + 0.01
-    region = torso & (P[:, 2] > wz - 0.03) & ~np.isin(M['dom'], ('neck01', 'neck02', 'neck03'))
+    dom = M['dom']
+    limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal', 'upperleg', 'lowerleg', 'foot', 'toe', 'neck', 'head', 'jaw', 'eye')) or d == '' for d in dom])
+    region = M['skin'] & ~limbs & (P[:, 2] > wz - 0.03) & (P[:, 2] < M['armpit_z'] + 0.12)
     me = body.data
     faces = [list(p.vertices) for p in me.polygons if all(region[list(p.vertices)])]
     used = sorted({i for f in faces for i in f}); remap = {v: k for k, v in enumerate(used)}
@@ -163,7 +165,7 @@ def make_skirt(body, M, length_below_crotch=0.085, flare=0.075, n_around=112, n_
     th = np.linspace(-math.pi, math.pi, n_around, endpoint=False)
     verts = []
     for k in range(n_rings):
-        t = k / (n_rings - 1); z = wz - t * (wz - hem_z)
+        t = k / (n_rings - 1); z = (wz + 0.012) - t * (wz + 0.012 - hem_z)      # top ring tucked 12 mm under the bodice
         rw = r_waist(th) + 0.004; rb = r_body(th) + 0.012
         r = np.maximum(rw * (1 - min(1, t * 3)) + rb * min(1, t * 3), rw) + flare * t ** 1.3
         verts += list(zip(xc + r * np.cos(th), yc + r * np.sin(th), np.full(n_around, z)))
