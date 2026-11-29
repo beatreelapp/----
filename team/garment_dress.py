@@ -293,7 +293,7 @@ def _smooth_torso(body, M):
     bpy.data.objects.remove(tmp); return me
 
 
-def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0012):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -349,13 +349,16 @@ def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0012):
         for k in range(len(f)): e = tuple(sorted((f[k], f[k - 1]))); ec2[e] = ec2.get(e, 0) + 1
     bverts = sorted({i for e, c in ec2.items() if c == 1 for i in e})
     top_edge = [i for i in bverts if V[i, 2] > wz + 0.006]
-    # snap the top edge exactly onto the user's line
-    Lc = np.concatenate(L); kd = KDTree(len(Lc))
-    for k, q in enumerate(Lc): kd.insert(tuple(q), k)
-    kd.balance()
-    for i in top_edge:
-        co, k, d = kd.find(tuple(V[i]))
-        if d < 0.008: V[i] = np.array(bvh.find_nearest(co)[0])
+    # the top edge: smooth it along itself (no zigzag from the surface triangles), stays on the surface
+    bn = {i: [] for i in top_edge}
+    for e, c in ec2.items():
+        if c == 1 and e[0] in bn and e[1] in bn: bn[e[0]].append(e[1]); bn[e[1]].append(e[0])
+    Lc = np.concatenate(L)
+    for it in range(12):
+        Vn = V.copy()
+        for i, ns in bn.items():
+            if len(ns) == 2: Vn[i] = V[i] * 0.4 + (V[ns[0]] + V[ns[1]]) * 0.3
+        for i in bn: V[i] = np.array(bvh.find_nearest(tuple(Vn[i]))[0])
     nb = [[] for _ in V]
     for e in ec2: a, b = e; nb[a].append(b); nb[b].append(a)
     dist = np.full(len(V), 1e9); h = [(0.0, i) for i in top_edge]
@@ -368,24 +371,14 @@ def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0012):
             nd = d + float(np.linalg.norm(V[u] - V[v]))
             if nd < dist[u]: dist[u] = nd; heapq.heappush(h, (nd, u))
     t = np.clip(dist / 0.012, 0, 1); t = t * t * (3 - 2 * t)
-    V = V + (edge_lift + (lift - edge_lift) * t)[:, None] * Nv
-    # Robin is rendered as her cage (no subdivision): the smooth shape sits a few mm inside it on the bust.
-    # Keep the cloth outside the cage (using the cage normal only where it agrees with the cloth's own outward side),
-    # then smooth a little; no cloth solver here (it creased the cups on the cage facets).
-    P0 = M['P']; cage = BVHTree.FromPolygons([tuple(v) for v in P0.tolist()], [tuple(p.vertices) for p in body.data.polygons])
-    want = edge_lift + (lift - edge_lift) * t
-    nbr = [np.array(n) for n in nb]
-    for it in range(4):
-        for k in range(len(V)):
-            loc, nrm, _, d = cage.find_nearest(tuple(V[k]))
-            if loc is None: continue
-            nn = np.array(nrm); nn = nn if np.dot(nn, Nv[k]) > 0 else -nn
-            if np.dot(nn, Nv[k]) < 0.5: continue
-            sd = float(np.dot(V[k] - np.array(loc), nn))
-            if sd < want[k]: V[k] = V[k] + (want[k] - sd) * nn
-        if it < 3:
-            avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
-            inner = t > 0.5; V[inner] = V[inner] * 0.5 + avg[inner] * 0.5
+    want = edge_lift + (lift - edge_lift) * t; Vs = V.copy()
+    V = V + want[:, None] * Nv
+    # fabric bridges small dips and bumps (cleavage, nipples): smooth the inside, never closer than 'want' to its own skin point
+    nbr = [np.array(n) for n in nb]; inner = t > 0.6
+    for it in range(10):
+        avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
+        V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
+        dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
     ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
@@ -396,7 +389,7 @@ def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0012):
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.02 and dist[k] > 0.015: hide[i] = True
+        if d < 0.02 and dist[k] > 0.009: hide[i] = True
     bpy.data.meshes.remove(me)
     return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
 
