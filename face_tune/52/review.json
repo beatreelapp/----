@@ -1,0 +1,33 @@
+{
+  "closest": "H",
+  "differences": [
+    "عرض الفك السفلي",
+    "بروز جسر الأنف",
+    "محيط الرقبة"
+  ],
+  "explanation": "النموذج الحالي يظهر بوجه أكثر استدارة وفك أعرض قليلاً مقارنة بالمرجع، مع حاجة لتقليل سمك الرقبة.",
+  "values": {
+    "head-oval": 0.2,
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.15,
+    "nose-hump": 0.1,
+    "head-round": -0.1
+  },
+  "reasons": {
+    "head-oval": "لتحقيق شكل وجه بيضاوي أقرب للمرجع",
+    "chin-width": "لتنحيف منطقة الفك السفلي",
+    "neck-scale-horiz": "لتقليل عرض الرقبة في المسقط الأمامي",
+    "nose-hump": "لإعطاء تعريف بسيط لجسر الأنف",
+    "head-round": "لتقليل استدارة الوجه العامة"
+  },
+  "confidence": "medium",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-oval": 0.2,
+    "chin-width": -0.2,
+    "neck-scale-horiz": -0.15,
+    "nose-hump": 0.1,
+    "head-round": -0.1
+  },
+  "values_rejected": {}
+}
