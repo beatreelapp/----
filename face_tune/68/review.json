@@ -1,0 +1,27 @@
+{
+  "closest": "C",
+  "differences": [
+    "الذقن بارز قليلاً مقارنة بالمرجع",
+    "عرض الأنف أوسع بشكل طفيف",
+    "عظام الخدين بحاجة لبروز بسيط"
+  ],
+  "explanation": "النموذج C يظهر التناسق الأقرب لخط الفك والذقن المرجعي، مع الحاجة لتعديلات بسيطة على بروز الذقن وأبعاد الأنف.",
+  "values": {
+    "chin-prominent": -0.15,
+    "nose-width1": -0.1,
+    "cheek-bones": 0.15
+  },
+  "reasons": {
+    "chin-prominent": "لمحاكاة تراجع ذقن المرجع في العرض الجانبي",
+    "nose-width1": "لتضييق الجزء العلوي من الأنف قليلاً",
+    "cheek-bones": "لتحديد أعلى الخد بشكل أثر أنوثة"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.5-flash",
+  "values_checked": {
+    "chin-prominent": -0.15,
+    "nose-width1": -0.1,
+    "cheek-bones": 0.15
+  },
+  "values_rejected": {}
+}
