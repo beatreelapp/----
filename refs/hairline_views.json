@@ -10,12 +10,12 @@
   "head_back_x": 362,
   "hair_region_px": [
    [
-    640,
-    118
+    705,
+    140
    ],
    [
-    625,
-    135
+    650,
+    150
    ],
    [
     612,
@@ -102,11 +102,11 @@
     -200
    ],
    [
-    640,
+    705,
     -200
    ]
   ],
-  "note": "Only the hairline is traced; above and behind it the region is open, so the head silhouette (which differs from Robin) never cuts hair."
+  "note": "Only the hairline is traced; above and behind it the region is open, so the head silhouette (which differs from Robin) never cuts hair. The forehead midline is left to the front view curve (the AI sheet views disagree there; the user prefers the front view)."
  },
  "front": {
   "center_x": 190,
