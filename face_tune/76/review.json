@@ -1,0 +1,30 @@
+{
+  "closest": "O",
+  "differences": [
+    "عرض الجمجمة زائد",
+    "الرقبة سميكة جداً",
+    "تحديد الفك ضعيف"
+  ],
+  "explanation": "يظهر تراكب الخطوط أن النموذج أعرض بكثير من المرجع، خاصة في منطقة الرأس والرقبة، مما يتطلب تقليلاً في العرض الأفقي.",
+  "values": {
+    "head-scale-horiz": -0.25,
+    "neck-scale-horiz": -0.2,
+    "head-oval": 0.15,
+    "cheek-bones": 0.1
+  },
+  "reasons": {
+    "head-scale-horiz": "مطابقة عرض الرأس للمرجع",
+    "neck-scale-horiz": "تنحيف الرقبة لتناسب المرجع",
+    "head-oval": "جعل الوجه أكثر بيضاوية",
+    "cheek-bones": "إبراز الوجنتين بشكل طفيف"
+  },
+  "confidence": "medium",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-horiz": -0.25,
+    "neck-scale-horiz": -0.2,
+    "head-oval": 0.15,
+    "cheek-bones": 0.1
+  },
+  "values_rejected": {}
+}
