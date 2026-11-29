@@ -1,0 +1,27 @@
+{
+  "closest": "G",
+  "differences": [
+    "بروز الأنف بحاجة لضبط خفيف",
+    "عرض الذقن يتطلب تقليلاً بسيطاً",
+    "مستوى عظام الخد يحتاج محاذاة طفيفة"
+  ],
+  "explanation": "تم التقييم بناءً على شكل الوجه المرجعي المتاح في الصف G مع التركيز على الخصائص الأنثوية الدقيقة.",
+  "values": {
+    "nose-scale-vert": -0.15,
+    "cheek-bones": 0.2,
+    "chin-width": -0.1
+  },
+  "reasons": {
+    "nose-scale-vert": "تقصير الأنف بنسبة ضئيلة للمطابقة",
+    "cheek-bones": "رفع عظام الخد قليلاً",
+    "chin-width": "تعديل عرض الذقن بشكل طفيف"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.5-flash",
+  "values_checked": {
+    "nose-scale-vert": -0.15,
+    "cheek-bones": 0.2,
+    "chin-width": -0.1
+  },
+  "values_rejected": {}
+}
