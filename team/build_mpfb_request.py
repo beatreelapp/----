@@ -1466,7 +1466,11 @@ if brow_look['hair-style']>0:
 dress_objs,dress_info=[],{}
 if brow_look.get('dress',0)>0:                    # Robin's summer dress (separate objects, cloth skirt), step 1
     sys.path.insert(0,str(pathlib.Path('team').resolve())); import garment_dress
-    dress_objs,dress_info=garment_dress.build(body,rig); print('ROBIN: dress',dress_info)
+    try: dress_objs,dress_info=garment_dress.build(body,rig); print('ROBIN: dress',dress_info)
+    except Exception:
+        import traceback
+        for ln in traceback.format_exc().splitlines(): print('ROBIN: dress error |',ln)
+        raise
 if brow_look['hair-pack']>0:
     pack_hair,hp_info=apply_pack_hair(brow_look['hair-pack']); hair_info['pack']=hp_info; print('ROBIN: pack hair',hp_info)
 if brow_look['hair-long']>0:
