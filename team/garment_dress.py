@@ -125,11 +125,10 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
     for it in range(14):
         avg = np.array([V[n].mean(0) if n else V[k] for k, n in enumerate(nbr)])
         V = V * 0.4 + avg * 0.6
-        for k in range(len(V)):
-            loc, nrm, _, dist = bvh.find_nearest(V[k])
-            if loc is None: continue
-            d = np.array(V[k]) - np.array(loc); nn = np.array(nrm); nn *= np.sign(np.dot(nn, OUT[k])) or 1.0      # outward = this vertex's own outward side
-            if np.dot(d, nn) < lift: V[k] = np.array(loc) + nn * lift
+        # never closer than 'lift' to its own skin point, measured along its own outward direction
+        # (nearest-surface tests confused the belly with the underside of the bust and pushed cloth into the body)
+        dd = ((V - P[used]) * OUT).sum(1); low = dd < lift
+        V[low] += (lift - dd[low])[:, None] * OUT[low]
     bm = bmesh.new()
     vv = [bm.verts.new(tuple(v)) for v in V]
     for f in F:
