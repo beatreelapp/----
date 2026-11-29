@@ -97,10 +97,17 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
     top_front = float(apex[2] + neck_above_apex); top_back = top_front + 0.01
     dom = M['dom']
     limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal', 'upperleg', 'lowerleg', 'foot', 'toe', 'neck', 'head', 'jaw', 'eye')) for d in dom])
-    box = M['skin'] & (np.abs(P[:, 0] - xc) < 0.08) & (P[:, 2] > wz + 0.01) & (P[:, 2] < apex[2] - 0.03) & (P[:, 1] < ymid)
-    from collections import Counter
-    print('ROBIN: dress underbust groups', Counter(dom[box].tolist()).most_common(8), 'n', int(box.sum()), flush=True)
-    region = M['skin'] & ~limbs & (P[:, 2] > wz - 0.03) & (P[:, 2] < M['armpit_z'] + 0.12)
+    ok = ~limbs & (P[:, 2] > wz - 0.03) & (P[:, 2] < M['armpit_z'] + 0.12)
+    # the torso surface = everything connected to the front of the waist inside that band (no skin-group test: helpers are separate pieces)
+    me0 = body.data; nb = [[] for _ in me0.vertices]
+    for e in me0.edges: a, b = e.vertices; nb[a].append(b); nb[b].append(a)
+    cand = np.nonzero(ok & M['skin'])[0]; seed = int(cand[np.argmin(np.linalg.norm(P[cand] - np.array([xc, P[cand, 1].min(), wz + 0.03]), axis=1))])
+    region = np.zeros(len(P), bool); region[seed] = True; st = [seed]
+    while st:
+        v = st.pop()
+        for u in nb[v]:
+            if ok[u] and not region[u]: region[u] = True; st.append(u)
+    print('ROBIN: dress region', int(region.sum()), 'skin', int((region & M['skin']).sum()), flush=True)
     me = body.data
     faces = [list(p.vertices) for p in me.polygons if all(region[list(p.vertices)])]
     used = sorted({i for f in faces for i in f}); remap = {v: k for k, v in enumerate(used)}
