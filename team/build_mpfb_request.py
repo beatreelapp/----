@@ -71,7 +71,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -1043,7 +1043,7 @@ def hairline_field():
     checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
             'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
     if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
-    checks.update({'hairline_above_brow_cm':hl_cm,'side_line_lowered_cm':round(dz*100,2)})
+    checks.update({'hairline_above_brow_cm':hl_cm,'side_line_lowered_cm':round(dz*100,2),'ear_top_front_y':float(uy[-1])})
     hairline_checks.update(checks)
     def poly_sd(Q):
         x,y=Q[:,0][:,None],Q[:,1][:,None]
@@ -1135,6 +1135,37 @@ def apply_pack_hair(index):
         return ob,info
     return None,info
 pack_hair=None
+def make_style_hair(density=110.0):
+    """Robin's chosen hairstyle: high ponytail + two big face-framing strands from a centre part, copper
+    (team/hair_style.py). Roots only inside the approved hairline (hairline-cm above the brow)."""
+    import numpy as np, sys
+    sys.path.insert(0,str(pathlib.Path('team').resolve())); import hair_gen, hair_style
+    sd,P,head=hairline_field()
+    me=body.data; me.calc_loop_triangles()
+    tris=np.array([tuple(t.vertices) for t in me.loop_triangles if all(head[list(t.vertices)])])
+    T0,T1,T2=P[tris[:,0]],P[tris[:,1]],P[tris[:,2]]
+    keep=sd((T0+T1+T2)/3)>-3.0; tris,T0,T1,T2=tris[keep],T0[keep],T1[keep],T2[keep]
+    area=np.linalg.norm(np.cross(T1-T0,T2-T0),axis=1)/2
+    rng=np.random.default_rng(13); n_try=int(area.sum()*1e4*density)
+    ti=rng.choice(len(tris),n_try,p=area/area.sum()); a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
+    R=T0[ti]+a[:,None]*(T1[ti]-T0[ti])+b[:,None]*(T2[ti]-T0[ti])
+    d=sd(R); acc=rng.random(n_try)<np.clip((d+0.5)/3.0,0,1)
+    R=R[acc]; ti=ti[acc]; d=d[acc]
+    hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
+    N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
+    eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eR=rig.matrix_world@rig.pose.bones['eye.R'].head; xc=float((eL.x+eR.x)/2)
+    want=np.array([xc,y_back-0.035,z_top-0.022]); hv=np.nonzero(head)[0]; q=P[hv][np.argmin(np.linalg.norm(P[hv]-want,axis=1))]
+    tie=q+(q-ctr)/np.linalg.norm(q-ctr)*0.007
+    ear_y=float(hairline_checks.get('ear_top_front_y',ctr[1]-0.005))
+    info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
+    params=dict(front_depth_mm=32,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=38,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.5)
+    paths,st=hair_style.build(body,R,N,d,info,rng,params)
+    ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
+    ob.data.materials.append(hair_gen.hair_material(0.72,1.0))
+    mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
+    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1),0.55)],head)
+    Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
+    return ob,dict(st,strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
 def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
     """Long wavy hair with a centre part on the approved hairline (refs/hairline_*): Blender hair curves with the
     physically based Principled Hair BSDF (melanin), guides that fall with gravity and slide over the head and
@@ -1315,6 +1346,8 @@ if brow_look['brows']>0:
     print('ROBIN: brows',brow_info)
 if brow_look['hair-guide']>0:
     hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
+if brow_look['hair-style']>0:
+    hair_obj,hair_info=make_style_hair(); print('ROBIN: style hair',hair_info)
 if brow_look['hair-pack']>0:
     pack_hair,hp_info=apply_pack_hair(brow_look['hair-pack']); hair_info['pack']=hp_info; print('ROBIN: pack hair',hp_info)
 if brow_look['hair-long']>0:
@@ -1503,8 +1536,11 @@ cam.data.ortho_scale=(hi.z-head_lo)*1.1
 cam.data.ortho_scale=max(hi.z-lo.z,(hi.x-lo.x)*800/540)*1.1
 cam.location=center+Vector((0,-4,0)); cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
 scene.render.resolution_x=540; scene.render.resolution_y=800
-scene.render.filepath=str(out/'front_skin.png')
-if not hair_obj: bpy.ops.render.render(write_still=True)
+scene.render.filepath=str(out/'front_skin.png'); bpy.ops.render.render(write_still=True)
+if hair_obj:
+    for nm,dv in (('side_skin',(1,0,0)),('back_skin',(0,1,0))):
+        cam.location=center+Vector(dv)*4; cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+        scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
 print('ROBIN: skin renders done')
 # Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
 def face_ratios():
