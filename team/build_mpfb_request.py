@@ -15,6 +15,12 @@ LocationService=import_module(package+'.services.locationservice').LocationServi
 AssetService=import_module(package+'.services.assetservice').AssetService
 import zipfile
 with zipfile.ZipFile(os.environ['ROBIN_ASSET_PACK']) as zf: zf.extractall(LocationService.get_user_data())
+# MakeHuman's hair editor pack (CC0): artist-made geometry-nodes hair for this base mesh
+hp_zip=os.environ.get('ROBIN_HAIR_PACK')
+if hp_zip and os.path.isfile(hp_zip) and os.path.getsize(hp_zip)>1000:
+    with zipfile.ZipFile(hp_zip) as zf:
+        names=zf.namelist(); zf.extractall(LocationService.get_user_data())
+    print('ROBIN: hair pack files',[n for n in names if n.endswith('.blend')])
 AssetService.invalidate_pack_metadata_cache()
 if not AssetService.system_assets_pack_is_installed(): raise RuntimeError('MakeHuman system assets pack was not installed')
 print('ROBIN: system assets pack installed in',LocationService.get_user_data())
@@ -65,7 +71,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -1021,7 +1027,7 @@ def hairline_field():
     ul=np.array(U['line_px'],float); uy=fcy-(ul[:,0]-300)/600*Sc; uz=fcz-(ul[:,1]-300)/600*Sc
     uQ=np.c_[S['nose_tip_x']-(uy-y_tip)/sy, V['head_top_y']+(uz-z_top)*-1/sz]
     sheet=[q for q in S['hair_region_px']]
-    k0=sheet.index([515,290]); k1=sheet.index([250,430])
+    k0=sheet.index([515,290]); k1=[i for i,q in enumerate(sheet) if q[0]==250][0]
     poly=np.array(uQ.tolist()+sheet[k0:k1+1]+[[250,-200],[float(uQ[0,0]),-200]],float); A=poly; B=np.roll(poly,-1,axis=0)
     tip_z=float(uz[U['sideburn_tip_index']]); top_z=float(uz[0])
     checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
@@ -1032,8 +1038,8 @@ def hairline_field():
     if bo is not None:
         bz=np.array([tuple(bo.matrix_world@v.co) for v in bo.data.vertices]); brow_mid_z=float(np.median(bz[:,2]))
     else: brow_mid_z=eyez+0.021
-    T=brow_mid_z+0.055
-    checks.update({'study_trichion_above_brow_cm':5.5,'user_side_top_above_brow_cm':round((top_z-brow_mid_z)*100,2)})
+    T=brow_mid_z+0.043          # user's front drawing (29 Nov): ~4.3 cm above the brow (study: 4.34 cm above the brow peak, women)
+    checks.update({'study_trichion_above_brow_cm':4.34,'user_side_top_above_brow_cm':round((top_z-brow_mid_z)*100,2)})
     hairline_checks.update(checks)
     def poly_sd(Q):
         x,y=Q[:,0][:,None],Q[:,1][:,None]
@@ -1094,6 +1100,32 @@ def hair_guide():
     import numpy as np
     b=paint_field(sd,[(lambda d:np.exp(-(d/1.3)**2),(0.0,0.25,1.0),1.0)],head)
     return {'inside_verts':int((d>0).sum()),'line_tris':b,'checks':hairline_checks}
+HAIR_PACK_ASSETS=['hair_to_shoulder','short_cap','tail_base','short_hedgehog','short_crown','short_ponnytail','back_pigtail']
+def apply_pack_hair(index):
+    """Load one artist-made hair style from MakeHuman's hair editor pack onto Robin (MPFB's own operator)."""
+    import glob
+    HES=import_module(package+'.services.haireditorservices').HairEditorService
+    path=HES.get_hair_blend_path()
+    if path is None:
+        found=glob.glob(os.path.join(LocationService.get_user_data(),'**','hair.blend'),recursive=True)
+        if found:
+            dst=os.path.join(LocationService.get_user_data(),'hair','haireditor'); os.makedirs(dst,exist_ok=True)
+            import shutil; shutil.copy(found[0],os.path.join(dst,'hair.blend')); HES._BLEND_PATH_CACHE.clear(); path=HES.get_hair_blend_path()
+    if path is None: return None,{'error':'hair.blend not found'}
+    name=HAIR_PACK_ASSETS[int(index)-1]
+    before=set(o.name for o in bpy.data.objects)
+    for o in bpy.context.view_layer.objects: o.select_set(False)
+    bpy.context.view_layer.objects.active=body; body.select_set(True)
+    with bpy.context.temp_override(object=body,active_object=body,selected_objects=[body]):
+        res=bpy.ops.mpfb.apply_hair_operator(hair_asset=name)
+    new=[bpy.data.objects[n] for n in set(o.name for o in bpy.data.objects)-before]
+    hair=[o for o in new if o.type=='CURVES' and len(o.data.curves)>0]
+    info={'asset':name,'result':list(res),'new_objects':[(o.name,o.type) for o in new],'blend':os.path.basename(path)}
+    if hair:
+        ob=hair[0]; info['curves']=len(ob.data.curves); info['modifiers']=[m.name for m in ob.modifiers]
+        return ob,info
+    return None,info
+pack_hair=None
 def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
     """Long wavy hair with a centre part on the approved hairline (refs/hairline_*): Blender hair curves with the
     physically based Principled Hair BSDF (melanin), guides that fall with gravity and slide over the head and
@@ -1274,6 +1306,8 @@ if brow_look['brows']>0:
     print('ROBIN: brows',brow_info)
 if brow_look['hair-guide']>0:
     hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
+if brow_look['hair-pack']>0:
+    pack_hair,hp_info=apply_pack_hair(brow_look['hair-pack']); hair_info['pack']=hp_info; print('ROBIN: pack hair',hp_info)
 if brow_look['hair-long']>0:
     hair_obj,hair_info=make_long_hair(brow_look['hair-melanin'] or 0.6,brow_look['hair-red'] or 1.0); print('ROBIN: long hair',hair_info)
 if brow_look['hair']>0:
