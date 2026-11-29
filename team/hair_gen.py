@@ -87,7 +87,7 @@ def make_curves_object(paths,radius_root,radius_tip,name='Robin | hair'):
     ob=bpy.data.objects.new(name,hc); bpy.context.scene.collection.objects.link(ob)
     return ob
 
-def hair_material(melanin,redness,name='Robin hair',tint=(1.0,0.8,0.65,1.0)):
+def hair_material(melanin,redness,name='Robin hair',tint=(1.0,0.8,0.65,1.0),color=None):
     m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree
     for n in list(nt.nodes):
         if n.type!='OUTPUT_MATERIAL': nt.nodes.remove(n)
@@ -99,5 +99,14 @@ def hair_material(melanin,redness,name='Robin hair',tint=(1.0,0.8,0.65,1.0)):
     hi=nt.nodes.new('ShaderNodeHairInfo'); mr=nt.nodes.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value=0.0; mr.inputs['From Max'].default_value=0.15
     mr.inputs['To Min'].default_value=min(melanin+0.12,0.95); mr.inputs['To Max'].default_value=melanin
     nt.links.new(hi.outputs['Intercept'],mr.inputs['Value']); nt.links.new(mr.outputs['Result'],h.inputs['Melanin'])
+    if color is not None:                       # direct colour (dark auburn): melanin model washes out saturated reds
+        for l in list(nt.links):
+            if l.to_node==h and l.to_socket.name=='Melanin': nt.links.remove(l)
+        h.parametrization='COLOR'
+        mix=nt.nodes.new('ShaderNodeMix'); mix.data_type='RGBA'
+        mix.inputs[6].default_value=tuple(c*0.55 for c in color)+(1,); mix.inputs[7].default_value=tuple(color)+(1,)
+        mr2=nt.nodes.new('ShaderNodeMapRange'); mr2.inputs['From Max'].default_value=0.15
+        nt.links.new(hi.outputs['Intercept'],mr2.inputs['Value']); nt.links.new(mr2.outputs['Result'],mix.inputs[0])
+        nt.links.new(mix.outputs[2],h.inputs['Color'])
     nt.links.new(h.outputs['BSDF'],nt.nodes['Material Output'].inputs['Surface'])
     return m
