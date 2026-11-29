@@ -206,7 +206,7 @@ def finish(body, rig, objs, hide_mask):
     mat = dress_material()
     for ob in objs:
         ob.data.materials.append(mat)
-        so = ob.modifiers.new('thickness', 'SOLIDIFY'); so.thickness = 0.0009; so.offset = 1.0
+        so = ob.modifiers.new('thickness', 'SOLIDIFY'); so.thickness = 0.0012; so.offset = 1.0; so.use_rim = True     # closed hem: no seeing inside
         ss = ob.modifiers.new('smooth', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
         # weights from the body (so the dress moves with her bones), armature first in the stack
         dt = ob.modifiers.new('weights', 'DATA_TRANSFER'); dt.object = body; dt.use_vert_data = True
@@ -267,3 +267,146 @@ def export_torso(body, rig, path):
                'xc_mm': round((M['xc'] - c[0]) * 1000, 1), 'waist_mm': round((M['waist_z'] - c[2]) * 1000, 1),
                'apex_mm': [round(float(x), 1) for x in (M['apex'] - c) * 1000]}, open(path, 'w'), separators=(',', ':'))
     return len(used), len(tris)
+
+
+# ---------------- v2: the user's own outline (refs/dress_outline.txt), strapless, real-cloth bodice ----------------
+TORSO_EXPORT_CENTER = np.array([0.0, -0.043, 1.1932])        # centre of the torso the user drew on (build 93)
+
+
+def _outline_world(path='refs/dress_outline.txt'):
+    import sys, pathlib
+    sys.path.insert(0, str(pathlib.Path('team').resolve())); import hair_outline
+    return [hair_outline.to_blender(l) / 1000.0 + TORSO_EXPORT_CENTER for l in hair_outline.load(path)]
+
+
+def _smooth_torso(body, M):
+    """Robin's torso band as a smooth surface (Catmull-Clark of her own mesh): the dress is cut from the round shape
+    you see in renders, not from the coarse cage (that made the bust look boxy)."""
+    P, dom = M['P'], M['dom']
+    low = np.array([d.startswith(('lowerarm', 'wrist', 'finger', 'metacarpal', 'head', 'jaw', 'eye')) for d in dom])
+    keep = M['skin'] & ~low & (P[:, 2] > M['waist_z'] - 0.02) & (P[:, 2] < M['armpit_z'] + 0.17)
+    faces = [list(p.vertices) for p in body.data.polygons if all(keep[list(p.vertices)])]
+    used = sorted({i for f in faces for i in f}); remap = {v: k for k, v in enumerate(used)}
+    tmp = _obj_from('robin_tmp_torso', P[used], [[remap[i] for i in f] for f in faces])
+    ss = tmp.modifiers.new('ss', 'SUBSURF'); ss.levels = 2; ss.render_levels = 2
+    dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    bpy.data.objects.remove(tmp); return me
+
+
+def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0008):
+    import bmesh, heapq
+    from mathutils.bvhtree import BVHTree
+    from mathutils.kdtree import KDTree
+    wz, xc = M['waist_z'], M['xc']
+    me = _smooth_torso(body, M)
+    S = np.array([tuple(v.co) for v in me.vertices]); Fs = [list(p.vertices) for p in me.polygons]
+    bvh = BVHTree.FromPolygons([tuple(v) for v in S.tolist()], [tuple(f) for f in Fs])
+    # the user's line, projected onto this surface (it was drawn on a slightly different smoothing)
+    L = []
+    for l in _outline_world():
+        L.append(np.array([tuple(bvh.find_nearest(tuple(q))[0]) for q in l]))
+    A = np.concatenate([l[:-1] for l in L]); B = np.concatenate([l[1:] for l in L])
+    E = np.array([tuple(e.vertices) for e in me.edges])
+    mid = (S[E[:, 0]] + S[E[:, 1]]) / 2; elen = np.linalg.norm(S[E[:, 0]] - S[E[:, 1]], axis=1)
+    blocked = np.zeros(len(E), bool)
+    for a_, b_ in zip(A, B):
+        near = np.nonzero(np.linalg.norm(mid - (a_ + b_) / 2, axis=1) < elen / 2 + np.linalg.norm(b_ - a_) / 2 + 0.004)[0]
+        if not len(near): continue
+        p1, q1 = S[E[near, 0]], S[E[near, 1]]; d1 = q1 - p1; d2 = b_ - a_; r = p1 - a_
+        aa = (d1 * d1).sum(1) + 1e-12; ee = d2 @ d2 + 1e-12; ff = r @ d2; cc = (d1 * r).sum(1); bb = d1 @ d2; den = aa * ee - bb * bb
+        s_ = np.where(den > 1e-12, np.clip((bb * ff - cc * ee) / np.maximum(den, 1e-12), 0, 1), 0.0); t_ = (bb * s_ + ff) / ee
+        s_ = np.where(t_ < 0, np.clip(-cc / aa, 0, 1), np.where(t_ > 1, np.clip((bb - cc) / aa, 0, 1), s_)); t_ = np.clip(t_, 0, 1)
+        x = p1 + d1 * s_[:, None] - (a_ + d2 * t_[:, None]); blocked[near] |= np.sqrt((x * x).sum(1)) < 0.003
+    adj = [[] for _ in S]
+    for (u, v), bl in zip(E, blocked):
+        if not bl: adj[u].append(v); adj[v].append(u)
+    cand = np.nonzero(np.abs(S[:, 2] - (wz + 0.015)) < 0.01)[0]
+    seed = int(cand[np.argmin(S[cand, 1] + np.abs(S[cand, 0] - xc))])
+    filled = np.zeros(len(S), bool); filled[seed] = True; st = [seed]
+    while st:
+        v = st.pop()
+        for u in adj[v]:
+            if not filled[u]: filled[u] = True; st.append(u)
+    ecount = {}
+    for f in Fs:
+        for k in range(len(f)): e = tuple(sorted((f[k], f[k - 1]))); ecount[e] = ecount.get(e, 0) + 1
+    open_v = {i for e, c in ecount.items() if c == 1 for i in e}
+    leak = [i for i in open_v if filled[i] and S[i, 2] > wz + 0.02]
+    if leak: raise RuntimeError('Dress outline leaks to the neck/arms at %d open vertices' % len(leak))
+    # cloth piece = filled faces above the waist seam
+    keepf = [f for f in Fs if all(filled[f]) and S[f, 2].mean() > wz - 0.002]
+    used = sorted({i for f in keepf for i in f}); remap = {v: k for k, v in enumerate(used)}
+    V = S[used].copy(); F = [[remap[i] for i in f] for f in keepf]
+    # normals (outward), distance to the open edge (not the waist) -> lift: hugging at the edge, 3.5 mm inside
+    Nv = np.zeros_like(V)
+    for f in F:
+        n = np.cross(V[f[1]] - V[f[0]], V[f[2]] - V[f[0]]); Nv[f] += n
+    Nv /= np.linalg.norm(Nv, axis=1)[:, None] + 1e-12
+    ctr = np.array([xc, float(np.median(V[:, 1])), float(np.median(V[:, 2]))])
+    if np.mean(((V - ctr) * Nv).sum(1)) < 0: Nv = -Nv
+    ec2 = {}
+    for f in F:
+        for k in range(len(f)): e = tuple(sorted((f[k], f[k - 1]))); ec2[e] = ec2.get(e, 0) + 1
+    bverts = sorted({i for e, c in ec2.items() if c == 1 for i in e})
+    top_edge = [i for i in bverts if V[i, 2] > wz + 0.006]
+    # snap the top edge exactly onto the user's line
+    Lc = np.concatenate(L); kd = KDTree(len(Lc))
+    for k, q in enumerate(Lc): kd.insert(tuple(q), k)
+    kd.balance()
+    for i in top_edge:
+        co, k, d = kd.find(tuple(V[i]))
+        if d < 0.008: V[i] = np.array(bvh.find_nearest(co)[0])
+    nb = [[] for _ in V]
+    for e in ec2: a, b = e; nb[a].append(b); nb[b].append(a)
+    dist = np.full(len(V), 1e9); h = [(0.0, i) for i in top_edge]
+    for i in top_edge: dist[i] = 0.0
+    heapq.heapify(h)
+    while h:
+        d, v = heapq.heappop(h)
+        if d > dist[v]: continue
+        for u in nb[v]:
+            nd = d + float(np.linalg.norm(V[u] - V[v]))
+            if nd < dist[u]: dist[u] = nd; heapq.heappush(h, (nd, u))
+    t = np.clip(dist / 0.012, 0, 1); t = t * t * (3 - 2 * t)
+    V = V + (edge_lift + (lift - edge_lift) * t)[:, None] * Nv
+    ob = _obj_from('Robin | dress bodice', V, F)
+    pin = ob.vertex_groups.new(name='pin')
+    pins = [i for i in range(len(V)) if V[i, 2] < wz + 0.004] + top_edge
+    pin.add(pins, 1.0, 'REPLACE')
+    # relax as real cloth: no gravity, a little shrink -> it hugs her shape but spans the cleavage and stays round
+    col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
+    body.collision.thickness_outer = 0.003
+    cl = ob.modifiers.new('cloth', 'CLOTH'); s = cl.settings
+    s.quality = 10; s.mass = 0.2; s.tension_stiffness = 15; s.compression_stiffness = 15; s.shear_stiffness = 8; s.bending_stiffness = 1.0
+    s.shrink_min = 0.025; s.vertex_group_mass = 'pin'; s.effector_weights.gravity = 0.0; s.air_damping = 3.0
+    cl.collision_settings.distance_min = 0.0025; cl.collision_settings.use_self_collision = False
+    sc = bpy.context.scene; f0, f1 = sc.frame_start, sc.frame_end; frames = 18
+    sc.frame_start = 1; sc.frame_end = frames; cl.point_cache.frame_start = 1; cl.point_cache.frame_end = frames
+    for f in range(1, frames + 1): sc.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get(); newme = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    ob.modifiers.remove(cl); old = ob.data; ob.data = newme; bpy.data.meshes.remove(old)
+    for p in ob.data.polygons: p.use_smooth = True
+    sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
+    body.modifiers.remove(body.modifiers['Robin collision'])
+    # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
+    P = M['P']; kd2 = KDTree(len(V))
+    for k, q in enumerate(V): kd2.insert(tuple(q), k)
+    kd2.balance()
+    hide = np.zeros(len(P), bool)
+    band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
+    for i in np.nonzero(band)[0]:
+        co, k, d = kd2.find(tuple(P[i]))
+        if d < 0.02 and dist[k] > 0.015: hide[i] = True
+    bpy.data.meshes.remove(me)
+    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
+
+
+def build_v2(body, rig):
+    M = measure(body, rig)
+    bod, hide, bi = make_bodice_outline(body, M)
+    sk, si = make_skirt(body, M)
+    P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.01)
+    n_hidden = finish(body, rig, [bod, sk], hide)
+    return [bod, sk], dict(version=2, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                           apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
