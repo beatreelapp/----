@@ -18,9 +18,15 @@ def hazel_eyes(eyes):
             mx = rgb.max(2); mn = rgb.min(2); sat = (mx - mn) / (mx + 1e-6)
             green = (sat > 0.12) & (rgb[..., 1] >= rgb[..., 0]) & (rgb[..., 1] >= rgb[..., 2] * 0.9)
             if green.sum() < 50: continue
-            yy, xx = np.nonzero(green); cy, cx = yy.mean(), xx.mean()
-            r = np.hypot(np.arange(h)[:, None] - cy, np.arange(w)[None, :] - cx); r_iris = np.percentile(r[green], 97)
-            t = np.clip(r / r_iris, 0, 1)
+            yy, xx = np.nonzero(green); pts = np.c_[yy, xx].astype(float)
+            cen = pts[[np.argmin(pts.sum(1)), np.argmax(pts.sum(1))]]           # the texture holds two eyes: 2-means
+            for _ in range(10):
+                lab = np.argmin(((pts[:, None, :] - cen[None]) ** 2).sum(2), 1)
+                cen = np.array([pts[lab == k].mean(0) if (lab == k).any() else cen[k] for k in range(2)])
+            gy, gx = np.mgrid[0:h, 0:w]; t = np.ones((h, w))
+            for k in range(2):
+                rk = np.hypot(gy - cen[k, 0], gx - cen[k, 1]); rr = np.percentile(np.hypot(*(pts[lab == k] - cen[k]).T), 97) if (lab == k).any() else 1
+                t = np.minimum(t, np.clip(rk / rr, 0, 1))
             lum = (0.3 * rgb[..., 0] + 0.59 * rgb[..., 1] + 0.11 * rgb[..., 2]); lum = lum / (np.percentile(lum[green], 70) + 1e-6)
             gold = np.array([0.62, 0.42, 0.14]); olive = np.array([0.36, 0.42, 0.17]); limb = np.array([0.12, 0.13, 0.07])
             a = np.clip((t - 0.25) / 0.35, 0, 1)[..., None]; b = np.clip((t - 0.78) / 0.22, 0, 1)[..., None]
@@ -50,7 +56,7 @@ def _strand_texture(name='robin_card_tex', w=96, h=384, rng=None):
     im.pack(); return im
 
 
-def hair_cards(hair_obj, ctr, max_cards=3600, grid=0.0055, seg=12, rng=None):
+def hair_cards(hair_obj, ctr, max_cards=3600, grid=0.005, seg=16, rng=None):
     rng = rng or np.random.default_rng(3)
     hc = hair_obj.data; pos = np.empty(len(hc.points) * 3, np.float32); hc.attributes['position'].data.foreach_get('vector', pos)
     pos = pos.reshape(-1, 3); M = np.array(hair_obj.matrix_world); pos = pos @ M[:3, :3].T + M[:3, 3]
@@ -68,13 +74,13 @@ def hair_cards(hair_obj, ctr, max_cards=3600, grid=0.0055, seg=12, rng=None):
         if s[-1] < 0.004: continue
         t = np.linspace(0, s[-1], seg); Q = np.c_[[np.interp(t, s, P[:, j]) for j in range(3)]].T
         spread = float(np.std(roots[[pos_in_long[i] for i in g[:12]]], axis=0).mean()) if len(g) > 2 else 0.002
-        width = float(np.clip(spread * 4 + 0.004, 0.004, 0.009))
+        width = float(np.clip(spread * 5 + 0.006, 0.006, 0.012))
         base = len(V)
         for i in range(seg):
             tg = Q[min(i + 1, seg - 1)] - Q[max(i - 1, 0)]; tg /= np.linalg.norm(tg) + 1e-9
             rad = Q[i] - ctr; rad /= np.linalg.norm(rad) + 1e-9
             side = np.cross(tg, rad); side /= np.linalg.norm(side) + 1e-9
-            wi = width * (1 - 0.55 * i / (seg - 1))
+            wi = width * (1 - 0.35 * i / (seg - 1))
             V += [Q[i] - side * wi / 2 + rad * 0.0004, Q[i] + side * wi / 2 + rad * 0.0004]
             UV += [(0.0, 1 - i / (seg - 1)), (1.0, 1 - i / (seg - 1))]
         for i in range(seg - 1):
@@ -114,12 +120,20 @@ def _simple_mat(name, rgb, rough=0.6, image=None):
     return m
 
 
+def _all_nodes(tree, seen=None):
+    seen = seen or set()
+    for n in tree.nodes:
+        yield n
+        if n.type == 'GROUP' and n.node_tree and n.node_tree.name not in seen:
+            seen.add(n.node_tree.name); yield from _all_nodes(n.node_tree, seen)
+
+
 def _main_image(obj):
     best = None
     for slot in obj.material_slots:
         m = slot.material
         if not m or not m.use_nodes: continue
-        for n in m.node_tree.nodes:
+        for n in _all_nodes(m.node_tree):
             if n.type == 'TEX_IMAGE' and n.image and n.image.size[0] >= 256:
                 nm = (n.image.name + n.label + n.name).lower()
                 score = n.image.size[0] + (100000 if any(k in nm for k in ('diffuse', 'albedo', 'color', 'skin', 'texture')) else 0) - (200000 if any(k in nm for k in ('normal', 'bump', 'rough', 'spec', 'sss', 'ao')) else 0)
@@ -133,7 +147,7 @@ def export(path, body, eyes, brow_obj, lash_obj, hair_obj, dress_objs, dress_mas
     mk = body.modifiers.get('Robin dress mask'); was = None
     if mk: was = mk.show_viewport; mk.show_viewport = False
     skin_img = _main_image(body)
-    body_mat = _simple_mat('Robin skin', (0.86, 0.66, 0.56) if skin_img is None else (1, 1, 1), 0.55, skin_img)
+    body_mat = _simple_mat('Robin skin', (0.72, 0.42, 0.30) if skin_img is None else (1, 1, 1), 0.55, skin_img); info['skin_texture'] = skin_img.name if skin_img else None
     b = _baked_copy(body, 'Robin body', body_mat); made.append(b)
     if mk: mk.show_viewport = was
     # scalp tint under the hair (vertex colour), split the skin under the dress into its own object
@@ -150,14 +164,9 @@ def export(path, body, eyes, brow_obj, lash_obj, hair_obj, dress_objs, dress_mas
         for i, p in enumerate(P):
             if p[2] < P[:, 2].max() - 0.3: continue
             _, _, d = kd.find(tuple(p))
-            if d is not None and d < 0.008: cols[i, :3] = (0.30, 0.13, 0.08)
+            if d is not None and d < 0.011: cols[i, :3] = (0.16, 0.06, 0.035)
         ca.data.foreach_set('color', cols.ravel())
-        nt = body_mat.node_tree; vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'
-        mul = nt.nodes.new('ShaderNodeMix'); mul.data_type = 'RGBA'; mul.blend_type = 'MULTIPLY'; mul.inputs[0].default_value = 1.0
-        bs = nt.nodes['Principled BSDF']; src = bs.inputs['Base Color'].links[0].from_socket if bs.inputs['Base Color'].links else None
-        if src is not None: nt.links.new(src, mul.inputs[6])
-        else: mul.inputs[6].default_value = bs.inputs['Base Color'].default_value
-        nt.links.new(vc.outputs['Color'], mul.inputs[7]); nt.links.new(mul.outputs[2], bs.inputs['Base Color'])
+        b.data.color_attributes.active_color = ca
     if dress_objs and dress_mask_group in body.vertex_groups:
         import bmesh
         gi = body.vertex_groups[dress_mask_group].index
@@ -174,13 +183,22 @@ def export(path, body, eyes, brow_obj, lash_obj, hair_obj, dress_objs, dress_mas
         info['under_dress_faces'] = len(under)
         bm.free()
     eye_img = _main_image(eyes)
-    made.append(_baked_copy(eyes, 'Robin eyes', _simple_mat('Robin eyes', (1, 1, 1), 0.15, eye_img)))
+    eo = _baked_copy(eyes, 'Robin eyes', _simple_mat('Robin eyes', (1, 1, 1), 0.15, eye_img)); made.append(eo)
+    if eo.data.uv_layers:
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(eo.data); uvl = bm.loops.layers.uv.active
+        corn = [f for f in bm.faces if np.mean([l[uvl].uv.x for l in f.loops]) > 0.84 and np.mean([l[uvl].uv.y for l in f.loops]) < 0.16]
+        bmesh.ops.delete(bm, geom=corn, context='FACES'); bm.to_mesh(eo.data); bm.free(); info['cornea_faces_removed'] = len(corn)
     if brow_obj: made.append(_baked_copy(brow_obj, 'Robin brows', _simple_mat('Robin brows', (0.25, 0.13, 0.08), 0.7)))
     if lash_obj: made.append(_baked_copy(lash_obj, 'Robin lashes', _simple_mat('Robin lashes', (0.05, 0.035, 0.03), 0.6)))
     for o in sc.objects:
         if o.name.startswith('Robin hair tie'): made.append(_baked_copy(o, 'Robin hair tie', _simple_mat('Robin tie', (0.04, 0.02, 0.015), 0.5)))
     fabric = _simple_mat('Robin dress fabric', (0.86, 0.84, 0.81), 0.8)
-    for d in dress_objs: made.append(_baked_copy(d, 'Robin dress ' + d.name.split('|')[-1].strip().replace('dress ', ''), fabric))
+    for d in dress_objs:
+        off = [mo for mo in d.modifiers if mo.type in ('SOLIDIFY', 'SUBSURF') and mo.show_viewport]
+        for mo in off: mo.show_viewport = False
+        made.append(_baked_copy(d, 'Robin dress ' + d.name.split('|')[-1].strip().replace('dress ', ''), fabric))
+        for mo in off: mo.show_viewport = True
     for img in {skin_img, eye_img}:
         if img is not None and max(img.size) > limit_px: img.scale(limit_px, int(limit_px * img.size[1] / img.size[0]))
     tris = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in made}
