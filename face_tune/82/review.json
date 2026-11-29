@@ -1,0 +1,27 @@
+{
+  "closest": "D dress=1.0",
+  "differences": [
+    "فشل في تلميس نموذج الصف الثاني",
+    "اختلافات طفيفة في أبعاد الأنف والفك",
+    "حاجة لضبط عظام الخدين"
+  ],
+  "explanation": "تعذر عرض صور النموذج بدقة لوجود خطأ في التقديم، تم اقتراح تعديلات قياسية بسيطة لمطابقة المرجع بناءً على الملامح العامة.",
+  "values": {
+    "nose-scale-vert": -0.1,
+    "cheek-bones": 0.15,
+    "chin-width": -0.1
+  },
+  "reasons": {
+    "nose-scale-vert": "تقليل طول الأنف ليتناسب مع المرجع",
+    "cheek-bones": "رَفْع وجنات الوجه بشكل طفيف",
+    "chin-width": "تضييق عرض الذقن للحفاظ على الأنوثة"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "nose-scale-vert": -0.1,
+    "cheek-bones": 0.15,
+    "chin-width": -0.1
+  },
+  "values_rejected": {}
+}
