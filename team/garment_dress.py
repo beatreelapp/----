@@ -293,7 +293,7 @@ def _smooth_torso(body, M):
     bpy.data.objects.remove(tmp); return me
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0014):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -374,6 +374,10 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
     want = edge_lift + (lift - edge_lift) * t; Vs = V.copy()
     # the cloth rests on a softened copy of her skin (nipples and small dips do not show through fabric)
     nbr0 = [np.array(n) for n in nb]
+    Vsrc = Vs.copy()
+    for it in range(12):                                  # soften the tips (plain smoothing), then shape-preserving passes
+        avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
+        Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.6)
     for it in range(30):
         avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
         Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.3)
@@ -388,7 +392,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
     lip_map = {}
     Vl = list(V)
-    for i in top_edge: lip_map[i] = len(Vl); Vl.append(V[i] - Nv[i] * 0.007)
+    for i in top_edge: lip_map[i] = len(Vl); Vl.append(V[i] - Nv[i] * 0.005)
     Fl = list(F)
     for e, c in ec2.items():
         if c == 1 and e[0] in lip_map and e[1] in lip_map:
@@ -396,14 +400,14 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0026):
     ob = _obj_from('Robin | dress bodice', np.array(Vl), Fl)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
-    P = M['P']; kd2 = KDTree(len(V))
-    for k, q in enumerate(V): kd2.insert(tuple(q), k)
+    P = M['P']; kd2 = KDTree(len(Vsrc))
+    for k, q in enumerate(Vsrc): kd2.insert(tuple(q), k)          # map her skin to the smooth skin, not to the bridged cloth
     kd2.balance()
     hide = np.zeros(len(P), bool)
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.008 and dist[k] > 0.014: hide[i] = True
+        if d < 0.006 and dist[k] > 0.016: hide[i] = True
     bpy.data.meshes.remove(me)
     return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
 
