@@ -989,6 +989,7 @@ def scalp_matte(W,size=1024):
             hooked+=1
     walk(skin_mat.node_tree,set())
     return hooked
+hairline_checks={}
 def hairline_field():
     """Signed distance (mm, + inside the hair) to the hairline taken from refs/hairline_views.json:
     side view polygon (temple, sideburn, around the ear, nape at the side), front view curve (forehead) and
@@ -1007,7 +1008,30 @@ def hairline_field():
     S=ref['side']; sy=(y_back-y_tip)/(S['nose_tip_x']-S['head_back_x'])
     F=ref['front']; sx=abs(eL.x-eR.x)/abs(F['eye_xs'][1]-F['eye_xs'][0])
     mmpx=sz*1000
-    poly=np.array(S['hair_region_px'],float); A=poly; B=np.roll(poly,-1,axis=0)
+    # The user's own line, drawn on Robin's side render, converted to the sheet space; the sheet only fills
+    # what the user did not draw (behind the ear, nape, the open region above).
+    U=json.load(open('refs/hairline_user_side.json'))
+    dg=bpy.context.evaluated_depsgraph_get(); ev=body.evaluated_get(dg)
+    Pe=np.array([tuple(body.matrix_world@v.co) for v in ev.data.vertices])
+    lo3,hi3=Pe.min(0),Pe.max(0); hlo=hi3[2]-(hi3[2]-lo3[2])*0.14; hb=Pe[Pe[:,2]>hlo]
+    hy0,hy1=hb[:,1].min(),hb[:,1].max(); Sc=max(hi3[2]-hlo,hy1-hy0)*1.15
+    fcy,fcz=(hy0+hy1)/2,(hi3[2]+hlo)/2
+    ul=np.array(U['line_px'],float); uy=fcy-(ul[:,0]-300)/600*Sc; uz=fcz-(ul[:,1]-300)/600*Sc
+    uQ=np.c_[S['nose_tip_x']-(uy-y_tip)/sy, V['head_top_y']+(uz-z_top)*-1/sz]
+    sheet=[q for q in S['hair_region_px']]
+    k0=sheet.index([515,290]); k1=sheet.index([250,430])
+    poly=np.array(uQ.tolist()+sheet[k0:k1+1]+[[250,-200],[float(uQ[0,0]),-200]],float); A=poly; B=np.roll(poly,-1,axis=0)
+    tip_z=float(uz[U['sideburn_tip_index']]); top_z=float(uz[0])
+    checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
+            'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
+    if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
+    # forehead midline from the front: study numbers (trichion 5.5 cm above mid-brow; lateral mounds 4 cm out, a little lower)
+    if brow_obj is not None:
+        bz=np.array([tuple(brow_obj.matrix_world@v.co) for v in brow_obj.data.vertices]); brow_mid_z=float(np.median(bz[:,2]))
+    else: brow_mid_z=eyez+0.021
+    T=brow_mid_z+0.055
+    checks.update({'study_trichion_above_brow_cm':5.5,'user_side_top_above_brow_cm':round((top_z-brow_mid_z)*100,2)})
+    hairline_checks.update(checks)
     def poly_sd(Q):
         x,y=Q[:,0][:,None],Q[:,1][:,None]
         cond=((A[:,1]>y)!=(B[:,1]>y)); xint=(B[:,0]-A[:,0])*(y-A[:,1])/(B[:,1]-A[:,1]+1e-12)+A[:,0]
@@ -1015,8 +1039,7 @@ def hairline_field():
         AB=B-A; t=np.clip(((x-A[:,0])*AB[:,0]+(y-A[:,1])*AB[:,1])/(AB**2).sum(1),0,1)
         d=np.sqrt((A[:,0]+t*AB[:,0]-x)**2+(A[:,1]+t*AB[:,1]-y)**2).min(1)
         return np.where(inside,d,-d)
-    fc=np.array(F['hairline_px'],float); fx=np.abs(fc[:,0]-F['center_x'])*sx; fz=z_top-(fc[:,1]-V['head_top_y'])*sz
-    o=np.argsort(fx); fx,fz=fx[o],fz[o]
+    fx=np.array([0.0,0.02,0.04,0.05]); fz=np.array([T,T-0.001,T-0.003,T-0.002])
     Bk=ref['back']; bc=np.array(Bk['nape_px'],float); bx=np.abs(bc[:,0]-Bk['center_x'])*sx; bz=z_top-(bc[:,1]-V['head_top_y'])*sz
     o=np.argsort(bx); bx,bz=bx[o],bz[o]
     def sd(Pts,N=None):
@@ -1066,8 +1089,8 @@ def hair_guide():
     me=body.data; N=np.array([tuple(v.normal) for v in me.vertices])
     d=np.full(len(P),-99.0); hv=np.nonzero(head)[0]; d[hv]=sd(P[hv],N[hv])
     import numpy as np
-    b=paint_field(sd,[(lambda d:d/3.0,(0.55,0.5,0.47),0.35),(lambda d:np.exp(-(d/0.7)**2),(0.85,0.05,0.05),1.0)],head)
-    return {'inside_verts':int((d>0).sum()),'line_tris':b}
+    b=paint_field(sd,[(lambda d:np.exp(-(d/1.3)**2),(0.0,0.25,1.0),1.0)],head)
+    return {'inside_verts':int((d>0).sum()),'line_tris':b,'checks':hairline_checks}
 def make_hair(amount,length_mm=5.0):
     """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
     soft irregular hairline from a density field (no mesh edge), baby hairs on the border, darker scalp under the
