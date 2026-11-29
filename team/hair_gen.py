@@ -78,11 +78,17 @@ def grow_hair(body_obj, roots, normals, part_x, crown, params, rng):
             P[1:-1]=P[1:-1]*0.5+(P[:-2]+P[2:])*0.25
     return out_paths,len(G)
 
-def make_curves_object(paths,radius_root,radius_tip,name='Robin | hair'):
+def make_curves_object(paths,radius_root,radius_tip,name='Robin | hair',root_fade_mm=0.0):
     hc=bpy.data.hair_curves.new(name)
     sizes=[len(p) for p in paths]; hc.add_curves(sizes)
     pos=np.concatenate(paths).astype(np.float32); hc.attributes['position'].data.foreach_set('vector',pos.ravel())
-    rad=np.concatenate([np.linspace(radius_root,radius_tip,len(p)) for p in paths]).astype(np.float32)
+    def prof(p):
+        r=np.linspace(radius_root,radius_tip,len(p))*(0.5 if len(p)<=3 else 1.0)    # short wisps (baby hairs) are finer
+        if root_fade_mm>0:                     # root fade: a hair leaves the skin fine, full width after a few mm (soft hairline)
+            s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))]*1000/root_fade_mm; t=np.clip(s,0,1)
+            r=r*(0.12+0.88*t*t*(3-2*t))
+        return r
+    rad=np.concatenate([prof(p) for p in paths]).astype(np.float32)
     ra=hc.attributes.get('radius') or hc.attributes.new('radius','FLOAT','POINT'); ra.data.foreach_set('value',rad)
     ob=bpy.data.objects.new(name,hc); bpy.context.scene.collection.objects.link(ob)
     return ob
