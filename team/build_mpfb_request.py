@@ -945,6 +945,50 @@ def paint_vertex_layer(W,col,alpha):
         reg=img[y0:y1,x0:x1]; reg[...,:3]=reg[...,:3]*(1-w[...,None])+col*w[...,None]; reg[...,3]=reg[...,3]+w*(1-reg[...,3]); n+=1
     im.pixels.foreach_set(img.ravel()); im.update(); im.pack()
     return n
+def scalp_matte(W,size=1024):
+    """Skin under the hair is matte: a scalp mask (UV image) lowers the coat, specular and gloss there."""
+    import numpy as np
+    me=body.data; me.calc_loop_triangles(); uv=me.uv_layers.active.data
+    img=np.zeros((size,size),np.float32)
+    for t in me.loop_triangles:
+        vs=list(t.vertices); wv=W[vs]
+        if wv.max()<0.02: continue
+        (u0,v0),(u1,v1),(u2,v2)=np.array([uv[l].uv[:] for l in t.loops])*size
+        x0,x1=int(max(min(u0,u1,u2),0)),int(min(max(u0,u1,u2)+1,size)); y0,y1=int(max(min(v0,v1,v2),0)),int(min(max(v0,v1,v2)+1,size))
+        den=(v1-v2)*(u0-u2)+(u2-u1)*(v0-v2)
+        if x1<=x0 or y1<=y0 or abs(den)<1e-12: continue
+        xs,ys=np.meshgrid(np.arange(x0,x1)+0.5,np.arange(y0,y1)+0.5)
+        a=((v1-v2)*(xs-u2)+(u2-u1)*(ys-v2))/den; b=((v2-v0)*(xs-u2)+(u0-u2)*(ys-v2))/den; c=1-a-b
+        w=(a*wv[0]+b*wv[1]+c*wv[2])*((a>=-0.01)&(b>=-0.01)&(c>=-0.01))
+        img[y0:y1,x0:x1]=np.maximum(img[y0:y1,x0:x1],w)
+    im=bpy.data.images.new('robin_scalp_mask',size,size,alpha=False); im.colorspace_settings.name='Non-Color'
+    im.pixels.foreach_set(np.repeat(img[...,None],4,axis=2).ravel()); im.pack()
+    hooked=0
+    def walk(tree,seen):
+        nonlocal hooked
+        if tree is None or tree in seen: return
+        seen.add(tree)
+        for n in list(tree.nodes):
+            if n.type=='GROUP': walk(n.node_tree,seen)
+        for n in [x for x in tree.nodes if x.type=='BSDF_PRINCIPLED']:
+            tex=tree.nodes.new('ShaderNodeTexImage'); tex.image=im; uvn=tree.nodes.new('ShaderNodeUVMap'); tree.links.new(uvn.outputs['UV'],tex.inputs['Vector'])
+            inv=tree.nodes.new('ShaderNodeMath'); inv.operation='SUBTRACT'; inv.inputs[0].default_value=1.0; tree.links.new(tex.outputs['Color'],inv.inputs[1])
+            for name,target in (('Coat Weight',None),('Specular IOR Level',None),('Roughness',0.75)):
+                sock=n.inputs.get(name)
+                if sock is None: continue
+                if target is None:
+                    m=tree.nodes.new('ShaderNodeMath'); m.operation='MULTIPLY'
+                    if sock.is_linked: tree.links.new(sock.links[0].from_socket,m.inputs[0])
+                    else: m.inputs[0].default_value=sock.default_value
+                    tree.links.new(inv.outputs[0],m.inputs[1]); tree.links.new(m.outputs[0],sock)
+                else:
+                    mx=tree.nodes.new('ShaderNodeMix'); mx.data_type='FLOAT'
+                    if sock.is_linked: tree.links.new(sock.links[0].from_socket,mx.inputs['A'])
+                    else: mx.inputs['A'].default_value=sock.default_value
+                    mx.inputs['B'].default_value=target; tree.links.new(tex.outputs['Color'],mx.inputs['Factor']); tree.links.new(mx.outputs['Result'],sock)
+            hooked+=1
+    walk(skin_mat.node_tree,set())
+    return hooked
 def make_hair(amount,length_mm=5.0):
     """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
     soft irregular hairline from a density field (no mesh edge), baby hairs on the border, darker scalp under the
@@ -986,7 +1030,7 @@ def make_hair(amount,length_mm=5.0):
     sdc=signed_mm(to_px(cen[:,1],cen[:,2])); keep=sdc>-3.0
     tris,T0,T1,T2,area=tris[keep],T0[keep],T1[keep],T2[keep],area[keep]
     rng=np.random.default_rng(5)
-    n_try=int(area.sum()*1e4*150*amount)        # ~150 hairs per cm2 at full density
+    n_try=int(area.sum()*1e4*240*amount)        # ~150 hairs per cm2 at full density
     tri_i=rng.choice(len(tris),n_try,p=area/area.sum())
     a=rng.random(n_try); b=rng.random(n_try); f=a+b>1; a[f]=1-a[f]; b[f]=1-b[f]
     R=T0[tri_i]+a[:,None]*(T1[tri_i]-T0[tri_i])+b[:,None]*(T2[tri_i]-T0[tri_i])
@@ -998,11 +1042,12 @@ def make_hair(amount,length_mm=5.0):
     ctr=P[head].mean(0); N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
     crown=np.array([ctr[0],y_back-0.045,z_top-0.012])
     v=R-crown; t=v-N*np.sum(v*N,axis=1)[:,None]; t/=np.linalg.norm(t,axis=1)[:,None]+1e-9
+    swirl=np.exp(-np.linalg.norm(v,axis=1)/0.03)[:,None]; t=t+np.cross(N,t)*0.8*swirl; t/=np.linalg.norm(t,axis=1)[:,None]+1e-9   # crown whorl
     g=np.array([0,0,-1.0]); gt=g-N*(N@g)[:,None]; gt/=np.linalg.norm(gt,axis=1)[:,None]+1e-9
     sidef=np.clip((crown[2]-R[:,2])/0.07,0,1)[:,None]
     d=t+gt*0.7*sidef+rng.normal(0,0.12,(n,3)); d-=N*np.sum(d*N,axis=1)[:,None]; d/=np.linalg.norm(d,axis=1)[:,None]
     L=np.where(baby,rng.uniform(1.8,3.2,n),rng.uniform(0.8,1.2,n)*length_mm)/1000
-    rad=np.where(baby,rng.uniform(0.012,0.02,n),rng.uniform(0.028,0.04,n))/1000
+    rad=np.where(baby,rng.uniform(0.015,0.025,n),rng.uniform(0.036,0.05,n))/1000
     rings=[R-N*0.0003, R+N*0.00005]
     p=rings[-1].copy()
     for lift in (22,10,3):
@@ -1036,7 +1081,7 @@ def make_hair(amount,length_mm=5.0):
     ob.parent=rig; ob.matrix_parent_inverse=rig.matrix_world.inverted()
     mat=bpy.data.materials.new('Robin hair'); mat.use_nodes=True; nt=mat.node_tree; bs=nt.nodes['Principled BSDF']
     at=nt.nodes.new('ShaderNodeAttribute'); at.attribute_name='hair_col'; nt.links.new(at.outputs['Color'],bs.inputs['Base Color'])
-    bs.inputs['Roughness'].default_value=0.5; bs.inputs['Specular IOR Level'].default_value=0.3
+    bs.inputs['Roughness'].default_value=0.58; bs.inputs['Specular IOR Level'].default_value=0.12
     hm.materials.append(mat)
     # bone weights from the nearest scalp vertex of each strand
     tv=tris[tri_i]; pick=np.where(a>b,np.where(a>1-a-b,tv[:,1],tv[:,0]),np.where(b>1-a-b,tv[:,2],tv[:,0]))
@@ -1052,8 +1097,8 @@ def make_hair(amount,length_mm=5.0):
     am=ob.modifiers.new('robin_hair_rig','ARMATURE'); am.object=rig
     # darker scalp under the hair
     Wv=np.zeros(len(P)); hv=np.nonzero(head)[0]; dv,_=density(P[hv]); Wv[hv]=dv
-    painted=paint_vertex_layer(Wv,(0.36,0.27,0.2),0.6)
-    return ob,{'strands':int(n),'baby':int(baby.sum()),'verts':int(len(V)),'groups':len(groups),'scalp_tris_painted':painted,'mm_per_px':round(mm_per_px,3)}
+    painted=paint_vertex_layer(Wv,(0.30,0.22,0.16),0.8); matte=scalp_matte(Wv)
+    return ob,{'strands':int(n),'baby':int(baby.sum()),'verts':int(len(V)),'groups':len(groups),'scalp_tris_painted':painted,'scalp_matte':matte,'mm_per_px':round(mm_per_px,3)}
 hair_obj=None;hair_info={}
 blink_keys={}
 lid_info={}
