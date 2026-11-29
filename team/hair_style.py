@@ -66,21 +66,21 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
 
     def pony_guide(r, n):
         p = r + n * 0.0005; pts = [r.copy(), p.copy()]
-        layer0 = rng.uniform(0.0012, 0.0025)
+        layer0 = rng.uniform(0.0012, 0.0025) if not params.get('flat') else rng.uniform(0.0008, 0.0016)   # slicked back: flat to the scalp
         for _ in range(120):
             to = tie - p; dist = np.linalg.norm(to)
             if dist < 0.009: break
             nn = (p - ctr); nn /= np.linalg.norm(nn)
             d = _tangent(to / dist, nn)
             p = p + d * min(0.004, dist)
-            vol = 0.004 * np.exp(-dist / 0.03)                            # soft volume near the tie
+            vol = 0.004 * np.exp(-dist / (0.03 if not params.get('flat') else 0.015))                            # soft volume near the tie
             p, _ = col.push(p, layer0 + vol); pts.append(p.copy())
         ring = tie + _tangent(p - tie, np.array([0, 1.0, 0.3]) / np.linalg.norm([0, 1, 0.3])) * 0.007
         pts.append(ring)
         return _resample(np.array(pts), NS)
 
     def tail_guide(start, ph):
-        p = start.copy(); v = np.array([0, 0.75, 0.55]); v /= np.linalg.norm(v); pts = [p.copy()]
+        p = start.copy(); v = np.array(params.get('tail_dir', (0, 0.75, 0.55)), float); v /= np.linalg.norm(v); pts = [p.copy()]
         for i in range(params['tail_steps']):
             g = 0.25 + 0.6 * min(1.0, i / 4)
             v = v + np.array([0, 0, -1.0]) * g * 0.5; v /= np.linalg.norm(v)

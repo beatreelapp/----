@@ -63,7 +63,8 @@ def face_target(name,value):
     return None
 # Robin's chosen face (approved 28 Nov 2026, face tune run 30 variant 1): head L (natural female skull, ~18.4 x 14 cm,
 # cephalic index 76), mouth set back behind the E-line (mouth-trans-backward 0.4), no chin fit. Torso depth 0.1 + light belly 0.1 (run 31 variant 4) so the torso matches chest and hips. Variants go on top.
-DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': 0.15, 'chin-prominent': 0.1, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -0.55, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': 0.2, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4, 'torso-scale-depth': 0.1, 'stomach-pregnant': 0.1, 'skin-tone': 1.0, 'skin-gloss': 0.6, 'skin-makeup': 1.0}
+# 29 Nov 2026: chin/jaw E approved (run 69): narrow jaw and chin, clean straight jawline, neck locked.
+DEFAULT_FACE={'nose-width1': -0.3, 'nose-width2': -0.25, 'nose-point-width': -0.5, 'nose-flaring': -0.35, 'nose-hump': 0.2, 'nose-greek': -0.3, 'head-age': 0.6, 'chin-height': -0.25, 'chin-prominent': 0.25, 'mouth-upperlip-volume': 0.25, 'mouth-lowerlip-volume': 0.4, 'eye-height2': -0.3, 'eye-corner2': 0.3, 'cheek-bones': 0.25, 'chin-width': -1, 'head-oval': 0.6, 'head-scale-horiz': -0.25, 'head-back-scale-depth': 0.1, 'forehead-scale-vert': -0.3, 'neck-scale-horiz': -0.3, 'neck-double': -0.5, 'head-fat': -0.45, 'chin-bones': -1, 'chin-jaw-drop': -0.2, 'nose-nostrils-width': -0.3, 'nose-width3': -0.3, 'nose-point': 0.2, 'nose-scale-vert': 0.1, 'mouth-cupidsbow': 0.6, 'mouth-upperlip-height': 0.15, 'mouth-lowerlip-height': 0.25, 'mouth-scale-horiz': -0.15, 'mouth-philtrum-volume': 0.3, 'cheek-volume': -0.45, 'mouth-trans-backward': 0.4, 'torso-scale-depth': 0.1, 'stomach-pregnant': 0.1, 'skin-tone': 1.0, 'skin-gloss': 0.6, 'skin-makeup': 1.0, 'neck-lock': 1.0}
 face_plan={**DEFAULT_FACE,**json.loads(os.environ.get('ROBIN_FACE') or '{}')}
 head_fit_strength=float(face_plan.pop('head-fit',0) or 0)
 # Skin look controls (0..1): skin-tone switches to the measured reference tone #D6A590, skin-gloss adds sheen, skin-freckles adds freckles.
@@ -1153,7 +1154,7 @@ def apply_pack_hair(index):
         return ob,info
     return None,info
 pack_hair=None
-def make_style_hair(density=110.0):
+def make_style_hair(density=110.0,style=1):
     """Robin's chosen hairstyle: high ponytail + two big face-framing strands from a centre part, copper
     (team/hair_style.py). Roots only inside the approved hairline (hairline-cm above the brow)."""
     import numpy as np, sys
@@ -1172,16 +1173,18 @@ def make_style_hair(density=110.0):
     hp=P[head]; ctr=hp.mean(0); z_top=hp[:,2].max(); y_back=hp[:,1].max()
     N=np.cross(T1[ti]-T0[ti],T2[ti]-T0[ti]); N/=np.linalg.norm(N,axis=1)[:,None]; N*=np.sign(np.sum(N*(R-ctr),axis=1))[:,None]
     eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eR=rig.matrix_world@rig.pose.bones['eye.R'].head; xc=float((eL.x+eR.x)/2)
-    want=np.array([xc,y_back-0.035,z_top-0.022]); hv=np.nonzero(head)[0]; q=P[hv][np.argmin(np.linalg.norm(P[hv]-want,axis=1))]
+    # style 2 (chosen 29 Nov 2026, user's auburn reference): everything combed back from a centre part, flat to the scalp,
+    # into a ponytail at the upper back of the head (lower than style 1), no front locks, dark auburn.
+    want=np.array([xc,y_back-0.035,z_top-0.022]) if style==1 else np.array([xc,y_back+0.02,z_top-0.07]); hv=np.nonzero(head)[0]; q=P[hv][np.argmin(np.linalg.norm(P[hv]-want,axis=1))]
     tie=q+(q-ctr)/np.linalg.norm(q-ctr)*0.007
     ear_y=float(hairline_checks.get('ear_top_front_y',ctr[1]-0.005))
     info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
-    params=dict(front_depth_mm=32,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
+    params=dict(front_depth_mm=32 if style==1 else -999,tail_dir=(0,0.75,0.55) if style==1 else (0,1.0,0.05),flat=0.0 if style==1 else 1.0,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
-    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)))
+    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)) if style==1 else hair_gen.hair_material(0.85,1.0,color=(0.02,0.0015,0.0002)))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
-    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1),0.55)],head)
+    painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1) if style==1 else (0.2,0.07,0.04),0.55)],head)
     Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
     return ob,dict(st,strands=len(paths),points=int(sum(len(p) for p in paths)),tie=[round(float(x),3) for x in tie],scalp_tris=painted,matte=matte)
 def make_long_hair(melanin=0.6,redness=1.0,density=70.0):
@@ -1365,7 +1368,7 @@ if brow_look['brows']>0:
 if brow_look['hair-guide']>0:
     hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
 if brow_look['hair-style']>0:
-    hair_obj,hair_info=make_style_hair(); print('ROBIN: style hair',hair_info)
+    hair_obj,hair_info=make_style_hair(style=int(brow_look['hair-style'])); print('ROBIN: style hair',hair_info)
 if brow_look['hair-pack']>0:
     pack_hair,hp_info=apply_pack_hair(brow_look['hair-pack']); hair_info['pack']=hp_info; print('ROBIN: pack hair',hp_info)
 if brow_look['hair-long']>0:
