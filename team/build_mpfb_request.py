@@ -65,7 +65,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -989,6 +989,56 @@ def scalp_matte(W,size=1024):
             hooked+=1
     walk(skin_mat.node_tree,set())
     return hooked
+def hairline_field():
+    """Signed distance (mm, + inside the hair) to the hairline taken from refs/hairline_views.json:
+    side view polygon (temple, sideburn, around the ear, nape at the side), front view curve (forehead) and
+    back view curve (nape). Views share one vertical scale (head top and eye line)."""
+    import numpy as np
+    ref=json.load(open('refs/hairline_views.json'))
+    me=body.data; P=body_world()
+    gid=body.vertex_groups['body'].index
+    skin=np.array([any(g.group==gid and g.weight>0.5 for g in v.groups) for v in me.vertices])
+    eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eR=rig.matrix_world@rig.pose.bones['eye.R'].head
+    eyez=float((eL.z+eR.z)/2); xc=float((eL.x+eR.x)/2)
+    head=skin&(P[:,2]>eyez-0.08)
+    z_top=P[head][:,2].max(); hp=P[head&(P[:,2]>eyez-0.02)]
+    y_back=hp[:,1].max(); y_tip=P[head&(P[:,2]<eyez)&(P[:,2]>eyez-0.06)][:,1].min()
+    V=ref['vertical']; sz=(z_top-eyez)/(V['eye_y']-V['head_top_y'])
+    S=ref['side']; sy=(y_back-y_tip)/(S['nose_tip_x']-S['head_back_x'])
+    F=ref['front']; sx=abs(eL.x-eR.x)/abs(F['eye_xs'][1]-F['eye_xs'][0])
+    mmpx=sz*1000
+    poly=np.array(S['hair_region_px'],float); A=poly; B=np.roll(poly,-1,axis=0)
+    def poly_sd(Q):
+        x,y=Q[:,0][:,None],Q[:,1][:,None]
+        cond=((A[:,1]>y)!=(B[:,1]>y)); xint=(B[:,0]-A[:,0])*(y-A[:,1])/(B[:,1]-A[:,1]+1e-12)+A[:,0]
+        inside=(np.sum(cond&(x<xint),axis=1)%2)==1
+        AB=B-A; t=np.clip(((x-A[:,0])*AB[:,0]+(y-A[:,1])*AB[:,1])/(AB**2).sum(1),0,1)
+        d=np.sqrt((A[:,0]+t*AB[:,0]-x)**2+(A[:,1]+t*AB[:,1]-y)**2).min(1)
+        return np.where(inside,d,-d)
+    fc=np.array(F['hairline_px'],float); fx=np.abs(fc[:,0]-F['center_x'])*sx; fz=z_top-(fc[:,1]-V['head_top_y'])*sz
+    o=np.argsort(fx); fx,fz=fx[o],fz[o]
+    Bk=ref['back']; bc=np.array(Bk['nape_px'],float); bx=np.abs(bc[:,0]-Bk['center_x'])*sx; bz=z_top-(bc[:,1]-V['head_top_y'])*sz
+    o=np.argsort(bx); bx,bz=bx[o],bz[o]
+    def sd(Pts,N=None):
+        Q=np.c_[S['nose_tip_x']-(Pts[:,1]-y_tip)/sy, V['head_top_y']+(z_top-Pts[:,2])/sz]
+        s_side=poly_sd(Q)*mmpx
+        ax_=np.abs(Pts[:,0]-xc)
+        s_front=(Pts[:,2]-np.interp(ax_,fx,fz,right=-1.0))*1000
+        s_back=(Pts[:,2]-np.interp(ax_,bx,bz,right=-1.0))*1000
+        if N is None: fr=np.clip((y_tip+0.06-Pts[:,1])/0.03,0,1); bk=np.clip((Pts[:,1]-(y_back-0.06))/0.03,0,1)
+        else: fr=np.clip(-N[:,1]*2,0,1); bk=np.clip(N[:,1]*2,0,1)
+        return np.minimum(s_side,np.minimum(s_front+(1-fr)*40,s_back+(1-bk)*40))
+    return sd,P,head
+def hair_guide():
+    """Paint the planned hairline as a thin red line on the skin (and a faint grey where hair will grow). Guide only."""
+    import numpy as np
+    sd,P,head=hairline_field()
+    me=body.data; N=np.array([tuple(v.normal) for v in me.vertices])
+    d=np.full(len(P),-99.0); hv=np.nonzero(head)[0]; d[hv]=sd(P[hv],N[hv])
+    tint=np.clip(d/3.0,0,1)*head
+    line=np.exp(-(d/0.9)**2)*head
+    a=paint_vertex_layer(tint,(0.55,0.5,0.47),0.35); b=paint_vertex_layer(line,(0.85,0.05,0.05),1.0)
+    return {'inside_verts':int((d>0).sum()),'line_tris':b}
 def make_hair(amount,length_mm=5.0):
     """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
     soft irregular hairline from a density field (no mesh edge), baby hairs on the border, darker scalp under the
@@ -1127,6 +1177,8 @@ if brow_look['blink-shape']>0:
         for kb in blink_keys.values(): kb.value=0.0
         bpy.context.view_layer.update(); blink_info['open_check']=blink_check(); blink_info['inside_open']=lash_inside(lash_obj)
     print('ROBIN: blink shape',{k:v for k,v in blink_info.items() if k not in ('table',)})
+if brow_look['hair-guide']>0:
+    hair_info['guide']=hair_guide(); print('ROBIN: hair guide',hair_info['guide'])
 if brow_look['hair']>0:
     hair_obj,hair_info=make_hair(brow_look['hair'],brow_look['hair-len'] or 5.0); print('ROBIN: hair',hair_info)
 brow_obj=None;brow_info={}
@@ -1235,7 +1287,7 @@ bpy.ops.object.light_add(type='AREA',location=face_c+Vector((1.8,-1.4,0.2))); fi
 fill.data.energy=90; fill.data.size=2.0; fill.rotation_euler=(face_c-fill.location).to_track_quat('-Z','Y').to_euler()
 bpy.ops.object.light_add(type='AREA',location=face_c+Vector((0.9,1.8,0.9))); rim=bpy.context.object
 rim.data.energy=260; rim.data.size=0.8; rim.rotation_euler=(face_c-rim.location).to_track_quat('-Z','Y').to_euler()
-for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0)))+((('face_back_skin',(0,1,0)),('face_back34_skin',(-0.7071,0.7071,0))) if hair_obj else ()):
+for view,direction in (('face_front_skin',(0,-1,0)),('face_side_skin',(-1,0,0)),('face_34_skin',(0.7071,-0.7071,0)))+((('face_back_skin',(0,1,0)),('face_back34_skin',(-0.7071,0.7071,0)),('face_top_skin',(0,-0.02,1))) if (hair_obj or brow_look['hair-guide']>0) else ()):
     cam.location=face_c+Vector(direction)*4
     cam.rotation_euler=(face_c-cam.location).to_track_quat('-Z','Y').to_euler()
     scene.render.filepath=str(out/(view+'.png')); bpy.ops.render.render(write_still=True)
