@@ -1029,15 +1029,44 @@ def hairline_field():
         else: fr=np.clip(-N[:,1]*2,0,1); bk=np.clip(N[:,1]*2,0,1)
         return np.minimum(s_side,np.minimum(s_front+(1-fr)*40,s_back+(1-bk)*40))
     return sd,P,head
+def paint_field(fn,layers,mask_v):
+    """Evaluate a 3D field per texel (scalp triangles are large, so per-vertex painting smears thin lines):
+    each texel gets its own 3D position and normal; fn(P,N) -> signed mm; layers = [(weight_fn, colour, alpha)]."""
+    import numpy as np
+    im=bpy.data.images.get('robin_makeup')
+    if im is None: return 0
+    size=im.size[0]; img=np.array(im.pixels[:],dtype=np.float32).reshape(size,size,4)
+    me=body.data; me.calc_loop_triangles(); uv=me.uv_layers.active.data
+    P=body_world(); Nv=np.array([tuple(v.normal) for v in me.vertices]); n=0
+    for t in me.loop_triangles:
+        vs=list(t.vertices)
+        if not mask_v[vs].any(): continue
+        (u0,v0),(u1,v1),(u2,v2)=np.array([uv[l].uv[:] for l in t.loops])*size
+        x0,x1=int(max(min(u0,u1,u2),0)),int(min(max(u0,u1,u2)+1,size)); y0,y1=int(max(min(v0,v1,v2),0)),int(min(max(v0,v1,v2)+1,size))
+        den=(v1-v2)*(u0-u2)+(u2-u1)*(v0-v2)
+        if x1<=x0 or y1<=y0 or abs(den)<1e-12: continue
+        xs,ys=np.meshgrid(np.arange(x0,x1)+0.5,np.arange(y0,y1)+0.5)
+        a=((v1-v2)*(xs-u2)+(u2-u1)*(ys-v2))/den; b=((v2-v0)*(xs-u2)+(u0-u2)*(ys-v2))/den; c=1-a-b
+        ins=(a>=-0.01)&(b>=-0.01)&(c>=-0.01)
+        if not ins.any(): continue
+        A_,B_,C_=a[ins][:,None],b[ins][:,None],c[ins][:,None]
+        Pp=A_*P[vs[0]]+B_*P[vs[1]]+C_*P[vs[2]]; Np=A_*Nv[vs[0]]+B_*Nv[vs[1]]+C_*Nv[vs[2]]
+        d=fn(Pp,Np)
+        reg=img[y0:y1,x0:x1]
+        for wfn,col,alpha in layers:
+            w=np.zeros(ins.shape,np.float32); w[ins]=np.clip(wfn(d),0,1)*alpha
+            reg[...,:3]=reg[...,:3]*(1-w[...,None])+np.array(col,np.float32)*w[...,None]; reg[...,3]=reg[...,3]+w*(1-reg[...,3])
+        n+=1
+    im.pixels.foreach_set(img.ravel()); im.update(); im.pack()
+    return n
 def hair_guide():
     """Paint the planned hairline as a thin red line on the skin (and a faint grey where hair will grow). Guide only."""
     import numpy as np
     sd,P,head=hairline_field()
     me=body.data; N=np.array([tuple(v.normal) for v in me.vertices])
     d=np.full(len(P),-99.0); hv=np.nonzero(head)[0]; d[hv]=sd(P[hv],N[hv])
-    tint=np.clip(d/3.0,0,1)*head
-    line=np.exp(-(d/0.9)**2)*head
-    a=paint_vertex_layer(tint,(0.55,0.5,0.47),0.35); b=paint_vertex_layer(line,(0.85,0.05,0.05),1.0)
+    import numpy as np
+    b=paint_field(sd,[(lambda d:d/3.0,(0.55,0.5,0.47),0.35),(lambda d:np.exp(-(d/0.7)**2),(0.85,0.05,0.05),1.0)],head)
     return {'inside_verts':int((d>0).sum()),'line_tris':b}
 def make_hair(amount,length_mm=5.0):
     """Short test hair (buzz length) with the user's reference hairline (refs/hairline_side.json): real strands,
