@@ -87,12 +87,12 @@ def make_curves_object(paths,radius_root,radius_tip,name='Robin | hair'):
     ob=bpy.data.objects.new(name,hc); bpy.context.scene.collection.objects.link(ob)
     return ob
 
-def hair_material(melanin,redness,name='Robin hair'):
+def hair_material(melanin,redness,name='Robin hair',tint=(1.0,0.8,0.65,1.0)):
     m=bpy.data.materials.new(name); m.use_nodes=True; nt=m.node_tree
     for n in list(nt.nodes):
         if n.type!='OUTPUT_MATERIAL': nt.nodes.remove(n)
     h=nt.nodes.new('ShaderNodeBsdfHairPrincipled'); h.parametrization='MELANIN'
-    h.inputs['Melanin'].default_value=melanin; h.inputs['Melanin Redness'].default_value=redness; h.inputs['Tint'].default_value=(1.0,0.8,0.65,1.0)   # copper: extra warm tint
+    h.inputs['Melanin'].default_value=melanin; h.inputs['Melanin Redness'].default_value=redness; h.inputs['Tint'].default_value=tint   # copper: extra warm tint
     h.inputs['Roughness'].default_value=0.28; h.inputs['Radial Roughness'].default_value=0.4
     h.inputs['Coat'].default_value=0.0; h.inputs['Random Color'].default_value=0.12; h.inputs['Random Roughness'].default_value=0.12
     # darker roots: melanin up near the root via Hair Info intercept

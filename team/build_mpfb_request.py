@@ -1158,10 +1158,10 @@ def make_style_hair(density=110.0):
     tie=q+(q-ctr)/np.linalg.norm(q-ctr)*0.007
     ear_y=float(hairline_checks.get('ear_top_front_y',ctr[1]-0.005))
     info={'xc':xc,'tie':tie,'ctr':ctr,'y_split':ear_y+0.003}
-    params=dict(front_depth_mm=32,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=38,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.5)
+    params=dict(front_depth_mm=32,n_scalp=20,n_tail=30,tail_steps=34,tail_step=0.01,strand_steps=40,strand_step=0.009,guide_grid=0.008,wave_amp=0.012,clump=0.75,front_dup=3)
     paths,st=hair_style.build(body,R,N,d,info,rng,params)
     ob=hair_gen.make_curves_object(paths,0.000042,0.000015)
-    ob.data.materials.append(hair_gen.hair_material(0.72,1.0))
+    ob.data.materials.append(hair_gen.hair_material(0.62,1.0,tint=(1.0,0.5,0.25,1.0)))
     mw=ob.matrix_world.copy(); ob.parent=rig; ob.parent_type='BONE'; ob.parent_bone='head'; bpy.context.view_layer.update(); ob.matrix_world=mw
     painted=paint_field(sd,[(lambda dd:np.clip(dd/2.5,0,1),(0.36,0.18,0.1),0.55)],head)
     Wv=np.zeros(len(P)); Wv[hv]=np.clip(sd(P[hv])/2.5,0,1); matte=scalp_matte(Wv)
