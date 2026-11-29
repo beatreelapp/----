@@ -1027,7 +1027,7 @@ def hairline_field():
         s_back=(Pts[:,2]-np.interp(ax_,bx,bz,right=-1.0))*1000
         yc=(y_tip+y_back)/2+0.015                     # front/back by position (mesh normals point inward here)
         fr=np.clip((yc-Pts[:,1])/0.03,0,1); bk=np.clip((Pts[:,1]-yc)/0.03,0,1)
-        return np.minimum(s_side,np.minimum(s_front+(1-fr)*40,s_back+(1-bk)*40))
+        return np.minimum(s_side,np.minimum(s_front+(1-fr)*1000,s_back+(1-bk)*1000))   # front curve only on the front, nape curve only at the back
     return sd,P,head
 def paint_field(fn,layers,mask_v):
     """Evaluate a 3D field per texel (scalp triangles are large, so per-vertex painting smears thin lines):
