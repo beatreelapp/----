@@ -71,7 +71,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 for name,value in face_plan.items():
     found=face_target(name,value)
@@ -1024,22 +1024,26 @@ def hairline_field():
     lo3,hi3=Pe.min(0),Pe.max(0); hlo=hi3[2]-(hi3[2]-lo3[2])*0.14; hb=Pe[Pe[:,2]>hlo]
     hy0,hy1=hb[:,1].min(),hb[:,1].max(); Sc=max(hi3[2]-hlo,hy1-hy0)*1.15
     fcy,fcz=(hy0+hy1)/2,(hi3[2]+hlo)/2
-    ul=np.array(U['line_px'],float); uy=fcy-(ul[:,0]-300)/600*Sc; uz=fcz-(ul[:,1]-300)/600*Sc
-    uQ=np.c_[S['nose_tip_x']-(uy-y_tip)/sy, V['head_top_y']+(uz-z_top)*-1/sz]
-    sheet=[q for q in S['hair_region_px']]
-    k0=sheet.index([515,290]); k1=[i for i,q in enumerate(sheet) if q[0]==250][0]
-    poly=np.array(uQ.tolist()+sheet[k0:k1+1]+[[250,-200],[float(uQ[0,0]),-200]],float); A=poly; B=np.roll(poly,-1,axis=0)
-    tip_z=float(uz[U['sideburn_tip_index']]); top_z=float(uz[0])
-    checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
-            'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
-    if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
-    # forehead midline from the front: study numbers (trichion 5.5 cm above mid-brow; lateral mounds 4 cm out, a little lower)
     bo=globals().get('brow_obj')
     if bo is not None:
         bz=np.array([tuple(bo.matrix_world@v.co) for v in bo.data.vertices]); brow_mid_z=float(np.median(bz[:,2]))
     else: brow_mid_z=eyez+0.021
-    T=brow_mid_z+0.043          # user's front drawing (29 Nov): ~4.3 cm above the brow (study: 4.34 cm above the brow peak, women)
-    checks.update({'study_trichion_above_brow_cm':4.34,'user_side_top_above_brow_cm':round((top_z-brow_mid_z)*100,2)})
+    hl_cm=float(brow_look.get('hairline-cm',0) or 4.3)   # forehead height above the brow, chosen by the user's eye
+    T=brow_mid_z+hl_cm/100
+    ul=np.array(U['line_px'],float); uy=fcy-(ul[:,0]-300)/600*Sc; uz=fcz-(ul[:,1]-300)/600*Sc
+    top_z0=float(uz[0]); dz=max(0.0,top_z0-T)
+    # lower the user's side line at the forehead (top segment fully, then fading into the temple; temple/sideburn unchanged)
+    fade=np.clip((np.arange(len(uz))-7)/5.0,0,1); uz=uz-dz*(1-fade)
+    uQ=np.c_[S['nose_tip_x']-(uy-y_tip)/sy, V['head_top_y']+(uz-z_top)*-1/sz]
+    sheet=[q for q in S['hair_region_px']]
+    k0=sheet.index([515,290]); k1=[i for i,q in enumerate(sheet) if q[0]==250][0]
+    front_x=S['nose_tip_x']+80.0
+    poly=np.array(uQ.tolist()+sheet[k0:k1+1]+[[250,-200],[front_x,-200],[front_x,float(uQ[0,1])]],float); A=poly; B=np.roll(poly,-1,axis=0)
+    tip_z=float(uz[U['sideburn_tip_index']]); top_z=float(uz[0])
+    checks={'sideburn_tip_below_mid_ear':bool(V['head_top_y']+(z_top-tip_z)/sz>=340),'sideburn_tip_sheet_y':round(float(V['head_top_y']+(z_top-tip_z)/sz),1),
+            'user_join_sheet':[round(float(x),1) for x in uQ[-1]]}
+    if not checks['sideburn_tip_below_mid_ear']: raise RuntimeError('Hairline check: the sideburn stops above mid-ear '+str(checks))
+    checks.update({'hairline_above_brow_cm':hl_cm,'side_line_lowered_cm':round(dz*100,2)})
     hairline_checks.update(checks)
     def poly_sd(Q):
         x,y=Q[:,0][:,None],Q[:,1][:,None]
@@ -1099,6 +1103,11 @@ def hair_guide():
     d=np.full(len(P),-99.0); hv=np.nonzero(head)[0]; d[hv]=sd(P[hv],N[hv])
     import numpy as np
     b=paint_field(sd,[(lambda d:np.exp(-(d/1.3)**2),(0.0,0.25,1.0),1.0)],head)
+    eL=rig.matrix_world@rig.pose.bones['eye.L'].head; eR=rig.matrix_world@rig.pose.bones['eye.R'].head; xc=float((eL.x+eR.x)/2)
+    hp=P[head]; yb=hp[:,1].max()
+    def part_fn(Pp,Np=None):
+        dd=sd(Pp); return np.where((dd>0)&(Pp[:,1]<yb-0.06),np.abs(Pp[:,0]-xc)*1000,99.0)
+    paint_field(part_fn,[(lambda d:np.exp(-(d/0.8)**2),(1.0,0.75,0.0),1.0)],head)   # centre part (yellow)
     return {'inside_verts':int((d>0).sum()),'line_tris':b,'checks':hairline_checks}
 HAIR_PACK_ASSETS=['hair_to_shoulder','short_cap','tail_base','short_hedgehog','short_crown','short_ponnytail','back_pigtail']
 def apply_pack_hair(index):
