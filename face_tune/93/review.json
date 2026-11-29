@@ -1,0 +1,47 @@
+{
+  "closest": "T: torso-export=1.0",
+  "differences": [
+    "الجمجمة مرتفعة جداً من الأعلى ومستديرة من الخلف",
+    "الفك أعرض عند الزوايا والذقن متراجع في الجانب",
+    "الرقبة أكثر سمكاً من المرجع الأصلي"
+  ],
+  "explanation": "يظهر تراكب الخطوط (Overlay) أن الجمجمة في النموذج الحالي أطول وأكثر بروزاً من الخلف مقارنة بالمرجع. كما أن الفك يبدو أعرض في العرض الأمامي، والرقبة تحتاج لتنحيف لتطابق المظهر الرشيق للمرجع. الذقن يحتاج لبروز أكبر قليلاً في المظهر الجانبي.",
+  "values": {
+    "head-scale-vert": -0.25,
+    "head-round": -0.2,
+    "head-scale-horiz": -0.1,
+    "chin-prominent": 0.2,
+    "chin-width": -0.15,
+    "neck-scale-horiz": -0.2,
+    "eye-scale": 0.1,
+    "eye-trans-down": 0.1,
+    "nose-point-width": -0.15,
+    "cheek-bones": 0.2
+  },
+  "reasons": {
+    "head-scale-vert": "لتقليل الارتفاع الزائد للرأس الظاهر في التراكب",
+    "head-round": "لجعل الجزء الخلفي من الجمجمة أقل استدارة وأكثر تسطحاً",
+    "chin-prominent": "لتحريك الذقن للأمام ليتطابق مع الخط الأحمر في الجانب",
+    "chin-width": "لتنحيف عرض الفك السفلي في العرض الأمامي",
+    "neck-scale-horiz": "لتنحيف الرقبة لتطابق قياسات المرجع",
+    "eye-scale": "لزيادة حجم العين قليلاً لتناسب المرجع",
+    "eye-trans-down": "لخفض موضع العين قليلاً بالنسبة للجبهة",
+    "nose-point-width": "لتنحيف طرف الأنف لجعله أكثر حدة",
+    "cheek-bones": "لإعطاء تحديد أكبر لعظام الوجنتين"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-scale-vert": -0.25,
+    "head-round": -0.2,
+    "head-scale-horiz": -0.1,
+    "chin-prominent": 0.2,
+    "chin-width": -0.15,
+    "neck-scale-horiz": -0.2,
+    "eye-scale": 0.1,
+    "eye-trans-down": 0.1,
+    "nose-point-width": -0.15,
+    "cheek-bones": 0.2
+  },
+  "values_rejected": {}
+}
