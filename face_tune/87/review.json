@@ -1,0 +1,39 @@
+{
+  "closest": "D",
+  "differences": [
+    "الوجه بيضاوي متناسق",
+    "الأنف مستقيم وحاد",
+    "الفك محدد ونحيف"
+  ],
+  "explanation": "بناءً على المرجع، الوجه يتميز ببنية عظمية واضحة ولكن أنثوية. عظام الخد مرتفعة، والأنف مستقيم (يوناني)، والشفاه لها تحديد واضح عند قوس كيوبيد. الرقبة طويلة ونحيفة.",
+  "values": {
+    "head-oval": 0.2,
+    "nose-greek": 0.2,
+    "eye-corner1": 0.1,
+    "mouth-cupidsbow": 0.2,
+    "cheek-bones": 0.15,
+    "chin-width": -0.1,
+    "neck-scale-horiz": -0.1
+  },
+  "reasons": {
+    "head-oval": "للوصول إلى الشكل البيضاوي المثالي للمرجع",
+    "nose-greek": "لجعل الأنف مستقيماً تماماً من الجانب",
+    "eye-corner1": "لرفع الزاوية الخارجية للعين قليلاً",
+    "mouth-cupidsbow": "لتعريف شكل الشفة العلوية",
+    "cheek-bones": "لإبراز عظام الخد بشكل أنثوي",
+    "chin-width": "لجعل الذقن أكثر دقة",
+    "neck-scale-horiz": "لتقليل عرض الرقبة لتناسب المرجع"
+  },
+  "confidence": "high",
+  "model": "gemini-3-flash-preview",
+  "values_checked": {
+    "head-oval": 0.2,
+    "nose-greek": 0.2,
+    "eye-corner1": 0.1,
+    "mouth-cupidsbow": 0.2,
+    "cheek-bones": 0.15,
+    "chin-width": -0.1,
+    "neck-scale-horiz": -0.1
+  },
+  "values_rejected": {}
+}
