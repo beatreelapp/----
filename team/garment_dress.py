@@ -45,6 +45,7 @@ def measure(body):
     P = _eval_positions(body); dom = _dominant_groups(body)
     gid = body.vertex_groups['body'].index
     skin = np.array([any(g.group == gid and g.weight > 0.5 for g in v.groups) for v in body.data.vertices])
+    print('ROBIN: dress groups', len(body.vertex_groups), [g.name for g in body.vertex_groups][:60], 'skin', int(skin.sum()), 'dom sample', sorted(set(dom.tolist()))[:40], flush=True)
     torso = skin & np.isin(dom, TORSO)
     xc = float(np.median(P[torso, 0]))
     zs = P[torso, 2]; z0, z1 = np.percentile(zs, 2), np.percentile(zs, 98)
