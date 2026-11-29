@@ -1,0 +1,27 @@
+{
+  "closest": "D",
+  "differences": [
+    "عرض الأنف",
+    "تحديد عظام الخد",
+    "بروز الذقن"
+  ],
+  "explanation": "تم تحليل الوجه بناءً على الصورة المرجعية لضبط التناسق الأنثوي.",
+  "values": {
+    "nose-scale-horiz": -0.15,
+    "cheek-bones": 0.15,
+    "chin-prominent": 0.1
+  },
+  "reasons": {
+    "nose-scale-horiz": "لتنحيف عرض الأنف",
+    "cheek-bones": "لإبراز عظام الخد",
+    "chin-prominent": "لموازنة بروز الذقن"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "nose-scale-horiz": -0.15,
+    "cheek-bones": 0.15,
+    "chin-prominent": 0.1
+  },
+  "values_rejected": {}
+}
