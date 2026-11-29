@@ -10,8 +10,24 @@ TORSO = ('spine01', 'spine02', 'spine03', 'spine04', 'spine05', 'breast.L', 'bre
 
 
 def _eval_positions(obj):
-    dg = bpy.context.evaluated_depsgraph_get(); ev = obj.evaluated_get(dg); me = ev.to_mesh()
-    P = np.array([tuple(obj.matrix_world @ v.co) for v in me.vertices]); ev.to_mesh_clear(); return P
+    """Rest positions with the shape keys mixed (same vertex order as the mesh; modifiers like the helper mask skipped)."""
+    me = obj.data; n = len(me.vertices); co = np.empty(n * 3)
+    if me.shape_keys:
+        ref = me.shape_keys.reference_key; ref.data.foreach_get('co', co); base = co.reshape(n, 3).copy(); mix = base.copy()
+        for kb in me.shape_keys.key_blocks:
+            if kb == ref or kb.mute or kb.value == 0: continue
+            k = np.empty(n * 3); kb.data.foreach_get('co', k); mix += kb.value * (k.reshape(n, 3) - base)
+    else:
+        me.vertices.foreach_get('co', co); mix = co.reshape(n, 3)
+    M = np.array(obj.matrix_world); return mix @ M[:3, :3].T + M[:3, 3]
+
+
+def _vertex_normals(obj, P):
+    me = obj.data; N = np.zeros_like(P)
+    for p in me.polygons:
+        v = list(p.vertices); a, b, c = P[v[0]], P[v[1]], P[v[2]]; n = np.cross(b - a, c - a)
+        N[v] += n
+    return N / (np.linalg.norm(N, axis=1)[:, None] + 1e-12)
 
 
 def _dominant_groups(body):
@@ -81,8 +97,7 @@ def make_bodice(body, M, lift=0.003, neck_above_apex=0.045, strap_inner=0.075):
     faces = [list(p.vertices) for p in me.polygons if all(inside[list(p.vertices)])]
     used = sorted({i for f in faces for i in f}); remap = {v: k for k, v in enumerate(used)}
     # normals of the body (outward), lift the bodice off the skin; less lift under the bust (shapes the bust)
-    dg = bpy.context.evaluated_depsgraph_get(); ev = body.evaluated_get(dg); em = ev.to_mesh()
-    Nb = np.array([tuple((body.matrix_world.to_3x3() @ v.normal).normalized()) for v in em.vertices]); ev.to_mesh_clear()
+    Nb = _vertex_normals(body, P)
     ctr = np.array([xc, ymid, (wz + apex[2]) / 2])
     sgn = np.sign(((P[used] - ctr) * Nb[used]).sum(1)); sgn[sgn == 0] = 1
     under = np.exp(-((P[used, 2] - (apex[2] - 0.065)) / 0.012) ** 2) * (P[used, 1] < ymid)
