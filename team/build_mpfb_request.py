@@ -72,7 +72,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export','glb')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 # Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
 # chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
@@ -227,6 +227,9 @@ alt={uuid:eye_mats[0].name} if uuid and eye_mats else None
 eyes=HumanService.add_mhclo_asset(str(eyes_clo[0]),body,asset_type='Eyes',subdiv_levels=0,material_type='MAKESKIN',alternative_materials=alt)
 if not eyes or not any(m.type=='ARMATURE' and m.object==rig for m in eyes.modifiers) or not eyes.vertex_groups: raise RuntimeError('Eyes are not attached to the rig')
 print('ROBIN: eyes',eyes_clo[0],'material',eye_mats[0] if eye_mats else 'default','groups',[g.name for g in eyes.vertex_groups])
+# 29 Nov 2026: hazel-green iris (golden near the pupil, olive green, dark limbal ring), chosen as the most realistic
+sys.path.insert(0,str(pathlib.Path('team').resolve())); import robin_glb
+print('ROBIN: hazel eyes',robin_glb.hazel_eyes(eyes))
 skins=sorted(AssetService.list_mhmat_assets('skins'),key=str)
 print('ROBIN: skins available',[f.stem for f in skins])
 def skin_rank(f):
@@ -1685,6 +1688,11 @@ if dress_objs:                                    # closer dress views: from the
     scene.render.filepath=str(out/'dress_only34.png'); bpy.ops.render.render(write_still=True)
     for o in hidden: o.hide_render=False
 print('ROBIN: skin renders done')
+if brow_look.get('glb',0)>0:                      # light GLB of Robin for the phone viewer
+    try: print('ROBIN: glb',robin_glb.export(str(out/'robin.glb'),body,eyes,brow_obj if 'brow_obj' in globals() else None,lash_obj,hair_obj,dress_objs))
+    except Exception:
+        import traceback
+        for ln in traceback.format_exc().splitlines(): print('ROBIN: glb error |',ln)
 # Head and face proportions measured on the mesh, in units of H = eye centre to chin bottom.
 def face_ratios():
     mw=rig.matrix_world
