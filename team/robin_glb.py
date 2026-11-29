@@ -28,7 +28,7 @@ def hazel_eyes(eyes):
             new = np.clip(col * np.clip(lum, 0.35, 1.6)[..., None], 0, 1)
             k = np.clip((sat - 0.12) / 0.1, 0, 1)[..., None] * green[..., None]
             rgb[:] = rgb * (1 - k) + new * k
-            im.pixels.foreach_set(px.ravel()); im.update(); done.append(im.name)
+            im.pixels.foreach_set(px.ravel()); im.update(); im.pack(); done.append(im.name)      # packed: renders and the GLB use the new pixels
     return done
 
 
