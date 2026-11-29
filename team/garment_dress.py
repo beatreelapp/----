@@ -293,7 +293,7 @@ def _smooth_torso(body, M):
     bpy.data.objects.remove(tmp); return me
 
 
-def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0008):
+def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0012):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -369,25 +369,25 @@ def make_bodice_outline(body, M, lift=0.0035, edge_lift=0.0008):
             if nd < dist[u]: dist[u] = nd; heapq.heappush(h, (nd, u))
     t = np.clip(dist / 0.012, 0, 1); t = t * t * (3 - 2 * t)
     V = V + (edge_lift + (lift - edge_lift) * t)[:, None] * Nv
+    # Robin is rendered as her cage (no subdivision): the smooth shape sits a few mm inside it on the bust.
+    # Keep the cloth outside the cage (using the cage normal only where it agrees with the cloth's own outward side),
+    # then smooth a little; no cloth solver here (it creased the cups on the cage facets).
+    P0 = M['P']; cage = BVHTree.FromPolygons([tuple(v) for v in P0.tolist()], [tuple(p.vertices) for p in body.data.polygons])
+    want = edge_lift + (lift - edge_lift) * t
+    nbr = [np.array(n) for n in nb]
+    for it in range(4):
+        for k in range(len(V)):
+            loc, nrm, _, d = cage.find_nearest(tuple(V[k]))
+            if loc is None: continue
+            nn = np.array(nrm); nn = nn if np.dot(nn, Nv[k]) > 0 else -nn
+            if np.dot(nn, Nv[k]) < 0.5: continue
+            sd = float(np.dot(V[k] - np.array(loc), nn))
+            if sd < want[k]: V[k] = V[k] + (want[k] - sd) * nn
+        if it < 3:
+            avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
+            inner = t > 0.5; V[inner] = V[inner] * 0.5 + avg[inner] * 0.5
     ob = _obj_from('Robin | dress bodice', V, F)
-    pin = ob.vertex_groups.new(name='pin')
-    pins = [i for i in range(len(V)) if V[i, 2] < wz + 0.004] + top_edge
-    pin.add(pins, 1.0, 'REPLACE')
-    # relax as real cloth: no gravity, a little shrink -> it hugs her shape but spans the cleavage and stays round
-    col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
-    body.collision.thickness_outer = 0.003
-    cl = ob.modifiers.new('cloth', 'CLOTH'); s = cl.settings
-    s.quality = 10; s.mass = 0.2; s.tension_stiffness = 15; s.compression_stiffness = 15; s.shear_stiffness = 8; s.bending_stiffness = 1.0
-    s.shrink_min = 0.025; s.vertex_group_mass = 'pin'; s.effector_weights.gravity = 0.0; s.air_damping = 3.0
-    cl.collision_settings.distance_min = 0.0025; cl.collision_settings.use_self_collision = False
-    sc = bpy.context.scene; f0, f1 = sc.frame_start, sc.frame_end; frames = 18
-    sc.frame_start = 1; sc.frame_end = frames; cl.point_cache.frame_start = 1; cl.point_cache.frame_end = frames
-    for f in range(1, frames + 1): sc.frame_set(f)
-    dg = bpy.context.evaluated_depsgraph_get(); newme = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
-    ob.modifiers.remove(cl); old = ob.data; ob.data = newme; bpy.data.meshes.remove(old)
-    for p in ob.data.polygons: p.use_smooth = True
-    sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
-    body.modifiers.remove(body.modifiers['Robin collision'])
+    pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
     P = M['P']; kd2 = KDTree(len(V))
     for k, q in enumerate(V): kd2.insert(tuple(q), k)
