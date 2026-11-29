@@ -96,7 +96,10 @@ def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
     ymid = float(np.median(P[torso & (np.abs(P[:, 2] - apex[2]) < 0.02), 1]))
     top_front = float(apex[2] + neck_above_apex); top_back = top_front + 0.01
     dom = M['dom']
-    limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal', 'upperleg', 'lowerleg', 'foot', 'toe', 'neck', 'head', 'jaw', 'eye')) or d == '' for d in dom])
+    limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal', 'upperleg', 'lowerleg', 'foot', 'toe', 'neck', 'head', 'jaw', 'eye')) for d in dom])
+    box = M['skin'] & (np.abs(P[:, 0] - xc) < 0.08) & (P[:, 2] > wz + 0.01) & (P[:, 2] < apex[2] - 0.03) & (P[:, 1] < ymid)
+    from collections import Counter
+    print('ROBIN: dress underbust groups', Counter(dom[box].tolist()).most_common(8), 'n', int(box.sum()), flush=True)
     region = M['skin'] & ~limbs & (P[:, 2] > wz - 0.03) & (P[:, 2] < M['armpit_z'] + 0.12)
     me = body.data
     faces = [list(p.vertices) for p in me.polygons if all(region[list(p.vertices)])]
