@@ -75,7 +75,7 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
             p = p + d * min(0.004, dist)
             vol = 0.004 * np.exp(-dist / 0.03)                            # soft volume near the tie
             p, _ = col.push(p, layer0 + vol); pts.append(p.copy())
-        ring = tie + _tangent(p - tie, np.array([0, 1.0, 0.3]) / np.linalg.norm([0, 1, 0.3])) * 0.004
+        ring = tie + _tangent(p - tie, np.array([0, 1.0, 0.3]) / np.linalg.norm([0, 1, 0.3])) * 0.007
         pts.append(ring)
         return _resample(np.array(pts), NS)
 
@@ -96,19 +96,19 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
 
     def strand_guide(r, n, side):
         p = r + n * 0.0005; pts = [r.copy(), p.copy()]
-        lat = np.array([side, 0, 0.0]); v = _tangent(lat * 0.8 + np.array([0, 0.1, -0.5]), n); v = v * 0.85 + n * 0.3; v /= np.linalg.norm(v)
-        layer0 = rng.uniform(0.002, 0.004)
+        lat = np.array([side, 0, 0.0]); v = _tangent(lat * 1.0 + np.array([0, 0.12, -0.45]), n); v = v * 0.85 + n * 0.3; v /= np.linalg.norm(v)
+        layer0 = rng.uniform(0.0015, 0.003)
         for i in range(params['strand_steps']):
-            g = 0.15 + 0.6 * min(1.0, i / 6)
+            g = 0.12 + 0.6 * min(1.0, i / 7)                              # swoop over the temple first, then fall
             v = v + np.array([0, 0, -1.0]) * g * 0.45; v /= np.linalg.norm(v)
             p = p + v * params['strand_step']
-            p2, nn = col.push(p, layer0 + 0.003 * min(1.0, i / 8))
+            p2, nn = col.push(p, layer0 + 0.004 * min(1.0, i / 8))     # lift off the cheek (curtain volume)
             if nn is not None:
                 vn = np.dot(v, nn)
                 if vn < 0: v = v - nn * vn; v /= np.linalg.norm(v) + 1e-9
                 p = p2
             pts.append(p.copy())
-        P = _waves(np.array(pts), params['wave_amp'] * 0.8, rng.uniform(0.07, 0.1), rng.uniform(0, 6.3), 0.08, np.array([ctr[0], ctr[1], 0]))
+        P = _waves(np.array(pts), params['wave_amp'] * 0.5, rng.uniform(0.08, 0.11), rng.uniform(0, 6.3), 0.12, np.array([ctr[0], ctr[1], 0]))
         return _resample(P, NS + NT)
 
     for g in (0, 1, 2):
@@ -128,6 +128,9 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
         for i, q in enumerate(G): kd.insert(Vector(tuple(q)), i)
         kd.balance()
         tS = np.linspace(0, 1, NS)[:, None]; tT = np.linspace(0, 1, NT)[:, None]
+        if g != 0:                                                         # front strands: denser so they read as solid locks
+            k = params.get('front_dup', 1)
+            R = np.vstack([R] + [R + rng.normal(0, 0.0008, R.shape) for _ in range(k - 1)])
         for r in R:
             nb = kd.find_n(Vector(tuple(r)), 3)
             w = np.array([1 / (d + 1e-4) for _, _, d in nb]); w /= w.sum(); ids = [i for _, i, _ in nb]
@@ -135,8 +138,8 @@ def build(body_obj, roots, normals, sd_mm, info, rng, params):
             if g == 0:
                 S = np.tensordot(w, gs[ids], axes=1) + off * (1 - tS) ** 1.5          # converge on the tie
                 main = gt[ids[0]]
-                spread = rng.normal(0, 1, 3) * 0.003
-                Tl = np.tensordot(w, gt[ids], axes=1) * 0.5 + main * 0.5 + spread * (0.5 + 6 * tT ** 1.3)
+                spread = rng.normal(0, 1, 3) * 0.004
+                Tl = np.tensordot(w, gt[ids], axes=1) * 0.5 + main * 0.5 + spread * (1.2 + 3.5 * tT ** 1.2)   # full, round tail
                 Tl = Tl + (S[-1] - Tl[0])                                               # join the scalp part
                 P = np.vstack([S, Tl[1:]])
             else:
