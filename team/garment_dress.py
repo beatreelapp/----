@@ -89,7 +89,7 @@ def _obj_from(name, verts, faces):
     ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); return ob
 
 
-def make_bodice(body, M, lift=0.0028, neck_above_apex=0.045, strap_inner=0.075):
+def make_bodice(body, M, lift=0.0038, neck_above_apex=0.045, strap_inner=0.075):
     import bmesh
     from mathutils.bvhtree import BVHTree
     P, torso, xc = M['P'], M['torso'], M['xc']; apex = M['apex']; wz = M['waist_z']
@@ -227,6 +227,11 @@ def finish(body, rig, objs, hide_mask):
     return len(idx)
 
 
+def inside_or_band(inside, P, M):
+    # vertices of the torso band (inside the bodice region, or just below it where the skirt is)
+    return inside | (P[:, 2] < M['waist_z'] + 0.005)
+
+
 def build(body, rig):
     M = measure(body, rig)
     bod, inside, bi = make_bodice(body, M)
@@ -236,6 +241,9 @@ def build(body, rig):
     for e in me.edges: a, b = e.vertices; nb[a].append(b); nb[b].append(a)
     hide = inside.copy()
     for _ in range(2): hide = hide & np.array([all(hide[j] for j in nb[i]) if hide[i] else False for i in range(len(nb))])
+    # the waist band under the bodice seam and the skirt top is always covered: hide it fully (no skin poking through)
+    P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['apex'][2] - 0.035) & inside_or_band(inside, P, M)
     n_hidden = finish(body, rig, [bod, sk], hide)
     return [bod, sk], dict(bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
