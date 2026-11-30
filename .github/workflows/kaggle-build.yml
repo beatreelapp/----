@@ -1,9 +1,6 @@
 name: Robin - Kaggle build
 
 on:
-  pull_request:
-    types: [synchronize]
-    branches: [main]
   workflow_dispatch:
     inputs:
       variants:
@@ -20,7 +17,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'kaggle-robin-build' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 85
     steps:
@@ -41,7 +37,7 @@ jobs:
       - name: Prepare Robin inputs
         id: inputs
         env:
-          VARIANTS: "${{ inputs.variants || 'E: brows=1, brow-shade=-0.4, lashes=1, lid-thick=0.6, eyeliner=1, hairline-cm=3, hair-style=4, dress=8, skirt-drop=8' }}"
+          VARIANTS: ${{ inputs.variants }}
         run: |
           stage="$RUNNER_TEMP/robin-input"
           mkdir -p "$stage"
@@ -87,6 +83,7 @@ jobs:
           if not (output / "face_34_skin.png").is_file():
               raise SystemExit("Missing face_34_skin.png")
           PY
+          grep -Eq '^ROBIN: Cycles (OPTIX|CUDA) devices: .+' kaggle-output/render.log
           {
             grep -E '^ROBIN: (Cycles .* devices:|downloads and extraction:|build excluding renders:|renders \(|Blender build and renders:)' kaggle-output/render.log
           } | tee -a "$GITHUB_STEP_SUMMARY"
