@@ -960,7 +960,8 @@ def make_base_dress(body, rig, M, ease=0.012, n_around=128, ring_dz=0.012, frame
     col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
     body.collision.thickness_outer = 0.004; body.collision.cloth_friction = 5.0
     cl = ob.modifiers.new('cloth', 'CLOTH'); st = cl.settings
-    st.quality = 8; st.mass = 0.3; st.tension_stiffness = 15; st.compression_stiffness = 15; st.shear_stiffness = 5; st.bending_stiffness = 0.5
+    # light, fine mesh (9k vertices): mass per vertex must be small or the cloth stretches to the floor (first try: 4.6 m)
+    st.quality = 10; st.mass = 0.03; st.tension_stiffness = 40; st.compression_stiffness = 40; st.shear_stiffness = 15; st.bending_stiffness = 0.4
     st.air_damping = 2.0; st.vertex_group_mass = 'pin'
     cl.collision_settings.distance_min = 0.004; cl.collision_settings.use_self_collision = False
     sc = bpy.context.scene; f0, f1 = sc.frame_start, sc.frame_end
@@ -973,7 +974,9 @@ def make_base_dress(body, rig, M, ease=0.012, n_around=128, ring_dz=0.012, frame
     sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
     body.modifiers.remove(body.modifiers['Robin collision'])
     Q = np.array([tuple(v.co) for v in ob.data.vertices])
+    E = np.array([tuple(e.vertices) for e in ob.data.edges]); st_ = np.linalg.norm(Q[E[:, 0]] - Q[E[:, 1]], axis=1) / np.maximum(np.linalg.norm(V[E[:, 0]] - V[E[:, 1]], axis=1), 1e-9)
     return ob, dict(top_z=round(top_z, 3), hem_z=round(hem_z, 3), rings=nr, verts=len(V), armhole_faces_removed=len(faces) - len(keep),
+                    stretch_p99=round(float(np.percentile(st_, 99)), 3),
                     sim_s=round(time.time() - t0, 1), hem_drop_mm=round(float((V[:, 2].min() - Q[:, 2].min()) * 1000), 1))
 
 
