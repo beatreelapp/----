@@ -1,0 +1,27 @@
+{
+  "closest": "E",
+  "differences": [
+    "عرض الرأس يتطلب تقليلاً خفيفاً",
+    "بروز الذقن يحتاج ضبطاً بسيطاً",
+    "عظام الخدين بحاجة لبروز إضافي"
+  ],
+  "explanation": "النموذج يقترب من المرجع بشكل عام، ولكن يتطلب تعديلات خفيفة في أبعاد الجمجمة وبروز الخدين والذقن للوصول لتطابق أفضل.",
+  "values": {
+    "head-scale-horiz": -0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": -0.1
+  },
+  "reasons": {
+    "head-scale-horiz": "لتقليل عرض الوجه والملاءمة مع المرجع",
+    "cheek-bones": "لإبراز عظام الخد بأسلوب أنثوي تحديداً",
+    "chin-prominent": "لمحاذاة بروز الذقن مع الملف الجانبي"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.5-flash",
+  "values_checked": {
+    "head-scale-horiz": -0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": -0.1
+  },
+  "values_rejected": {}
+}
