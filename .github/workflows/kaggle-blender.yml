@@ -3,7 +3,7 @@ name: Kaggle Blender GPU test
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened]
+    types: [synchronize]
     branches: [main]
 
 permissions:
@@ -29,7 +29,8 @@ jobs:
           python-version: '3.12'
 
       - name: Install Kaggle CLI
-        run: python -m pip install 'kaggle>=1.8,<3'
+        # The Kaggle CLI imports six even though its package does not declare it.
+        run: python -m pip install 'kaggle>=1.8,<3' six
 
       - name: Submit and wait for the render
         env:
