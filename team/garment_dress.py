@@ -650,7 +650,7 @@ def build_v6(body, rig):
 
 # ---------------- v7 (user, 30 Nov 2026): bare belly; the skirt is a fitted yoke (a band hugging her hips, level top edge
 # parallel to the top's hem) and a soft flounce sewn under it at his line, with more fabric at the back and sides ----------------
-def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames=80, seed=7):
+def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames=80, seed=7, uv=False):
     P, skin, xc, wz = M['P'], M['skin'], M['xc'], M['waist_z']
     limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
     low = skin & ~limbs
@@ -683,6 +683,7 @@ def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames
         fv.append(np.c_[xc + r * np.cos(th), yc + r * np.sin(th), np.full(n_around, z)])
     fl = _obj_from('Robin | dress flounce', np.concatenate(fv), quad(nf))
     pin = fl.vertex_groups.new(name='pin'); pin.add(list(range(n_around)), 1.0, 'REPLACE')
+    if uv: cyl_uv(yoke, xc, yc); cyl_uv(fl, xc, yc)      # print pattern made before the fall: it folds with the cloth
     col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
     body.collision.thickness_outer = 0.004; body.collision.cloth_friction = 5.0
     cl = fl.modifiers.new('cloth', 'CLOTH'); st = cl.settings
@@ -714,4 +715,52 @@ def build_v7(body, rig):
     n_hidden = finish(body, rig, [bod] + sk, hide | hide2)
     si['drop_cm'] = round(drop * 100, 1)
     return [bod] + sk, dict(version=7, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v8 (user, 30 Nov 2026): cherry print (his ChatGPT cherry, refs/cherry_tile.png: 9 x 12 cm half-drop tile,
+# cherries 1.2 cm, upright) on cream cotton. The print lives in a UV map made at rest, so it sticks to the fabric ----------------
+TILE_W, TILE_H = 0.09, 0.12
+
+
+def cyl_uv(ob, xc, yc):
+    """Flat pattern for a piece around her body: u = arc length around her (angle x mean radius at that height), v = height."""
+    me = ob.data; Q = np.array([tuple(v.co) for v in me.vertices])
+    th = np.arctan2(Q[:, 1] - yc, Q[:, 0] - xc); th = np.where(th < -math.pi / 2, th + 2 * math.pi, th)   # seam at the back centre
+    r = np.hypot(Q[:, 0] - xc, Q[:, 1] - yc); zb = np.round(Q[:, 2] / 0.01).astype(int)
+    rz = {b: float(np.median(r[zb == b])) for b in np.unique(zb)}
+    ks = sorted(rz); vals = np.array([rz[k] for k in ks])
+    for _ in range(4): vals[1:-1] = vals[1:-1] * 0.5 + (vals[:-2] + vals[2:]) * 0.25
+    R = np.interp(Q[:, 2] / 0.01, ks, vals)
+    U = th * R / TILE_W; Vv = Q[:, 2] / TILE_H
+    uv = me.uv_layers.new(name='print'); me.uv_layers.active = uv
+    for lp in me.loops: uv.data[lp.index].uv = (float(U[lp.vertex_index]), float(Vv[lp.vertex_index]))
+
+
+def cherry_material():
+    import pathlib
+    m = bpy.data.materials.new('Robin cherry cotton'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
+    bs.inputs['Roughness'].default_value = 0.82
+    for k, v in (('Sheen Weight', 0.3), ('Sheen Roughness', 0.6), ('Specular IOR Level', 0.35)):
+        if k in bs.inputs: bs.inputs[k].default_value = v
+    img = bpy.data.images.load(str(pathlib.Path('refs/cherry_tile.png').resolve())); img.pack()
+    tx = nt.nodes.new('ShaderNodeTexImage'); tx.image = img; tx.extension = 'REPEAT'; tx.interpolation = 'Cubic'
+    uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'print'
+    nt.links.new(uvn.outputs['UV'], tx.inputs['Vector']); nt.links.new(tx.outputs['Color'], bs.inputs['Base Color'])
+    return m
+
+
+def build_v8(body, rig):
+    M = measure(body, rig); drop = float(SKIRT_DROP) or 0.08
+    bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=True)
+    P = M['P']; limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    yc = float(np.median(P[M['skin'] & ~limbs & (np.abs(P[:, 2] - M['waist_z']) < 0.01), 1]))
+    cyl_uv(bod, M['xc'], yc)
+    sk, hide2, si = make_yoke_flounce(body, rig, M, drop=drop, uv=True)
+    nbc = [[] for _ in P]
+    for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
+    hide2 = np.array([hide2[i] and all(hide2[j] for j in nbc[i]) for i in range(len(P))])
+    n_hidden = finish(body, rig, [bod] + sk, hide | hide2, mat=cherry_material())
+    si['drop_cm'] = round(drop * 100, 1)
+    return [bod] + sk, dict(version=8, print='cherry', bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                             apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
