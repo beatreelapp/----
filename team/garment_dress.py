@@ -662,10 +662,10 @@ def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames
     for k in range(nr):
         t = k / (nr - 1); z = top_z - t * yoke_h
         sl = low & (np.abs(P[:, 2] - z) < 0.008)
-        r = _hull_radius(P[sl][:, :2], xc, yc, th) + 0.0015 + 0.0015 * t
+        r = _hull_radius(P[sl][:, :2], xc, yc, th) + 0.004 + 0.001 * t
         R.append(r)
     R = np.array(R)
-    for _ in range(3): R[1:-1] = R[1:-1] * 0.5 + (R[:-2] + R[2:]) * 0.25
+    for _ in range(3): R[1:-1] = np.maximum(R[1:-1], R[1:-1] * 0.5 + (R[:-2] + R[2:]) * 0.25)   # smooth outward only
     R = np.maximum.accumulate(R, axis=0)                    # never narrower lower down (a skirt does not tuck in)
     yv = [(xc + R[k] * np.cos(th), yc + R[k] * np.sin(th), np.full(n_around, top_z - k / (nr - 1) * yoke_h)) for k in range(nr)]
     yv = np.concatenate([np.c_[a, b, c] for a, b, c in yv])
@@ -697,7 +697,7 @@ def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames
     for p in fl.data.polygons: p.use_smooth = True
     sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
     body.modifiers.remove(body.modifiers['Robin collision'])
-    hide = low & (P[:, 2] < top_z - 0.018) & (P[:, 2] > seam_z - 0.01)
+    hide = low & (P[:, 2] < top_z - 0.006) & (P[:, 2] > seam_z - 0.01)
     Q = np.array([tuple(v.co) for v in fl.data.vertices])
     return [yoke, fl], hide, dict(top_z=round(top_z, 3), seam_z=round(seam_z, 3), hem_z=round(hem_z, 3),
                                   hem_drop_mm=round(float((hem_z - Q[-n_around:, 2].mean()) * 1000), 1))
