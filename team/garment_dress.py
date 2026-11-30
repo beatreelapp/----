@@ -502,7 +502,9 @@ def _apply_tension(V, S, M, path, nbr, fade_mm=25.0):
         fade = np.clip((y - bot) / fade_mm, 0, 1); fade = fade * fade * (3 - 2 * fade)
         hz = float(hulls[yb](np.array([x]))[0])
         dcol = abs(abs(x) - ax_); w = np.clip((75.0 - dcol) / 30.0, 0, 1); w = w * w * (3 - 2 * w)   # under each cup only (no shelf)
-        T = hz + max(0.0, T - hz) * fade * w if hz > -1e8 else z
+        if hz < -1e8 or (w == 0 and (abs(x) > ax_ or hz - z > 45)): continue   # sides and back of her: never pulled forward
+        T = hz + max(0.0, T - hz) * fade * w
+        T = min(T, z + 75.0)
         r = 6.0; h = np.clip(0.5 + 0.5 * (T - z) / r, 0, 1); zn = T * h + z * (1 - h) + r * h * (1 - h)   # smooth max (no crease)
         if zn > z + 0.2: gmax = max(gmax, zn - z); Vp[i, 2] = zn; moved += 1
     for it in range(8):                                                   # soften the edge of the moved zone
