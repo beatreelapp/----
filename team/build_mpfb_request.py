@@ -1474,7 +1474,8 @@ if brow_look.get('torso-export',0)>0:             # torso for the user's dress-o
 if brow_look.get('dress',0)>0:                    # Robin's summer dress (separate objects, cloth skirt), step 1
     sys.path.insert(0,str(pathlib.Path('team').resolve())); import garment_dress
     if brow_look['dress']==3: os.environ['ROBIN_DRESS_NOMASK']='1'
-    garment_dress.SKIRT_DROP=brow_look.get('skirt-drop',0)/100.0     # cm -> m      # check: dress without the skin mask
+    garment_dress.SKIRT_DROP=brow_look.get('skirt-drop',0)/100.0     # cm -> m
+    if brow_look['dress']>=9: garment_dress.TENSION='refs/dress_tension_v1.txt'   # dress=9: v8 + the user's tension arc under the bust      # check: dress without the skin mask
     try: dress_objs,dress_info=(garment_dress.build_v8 if brow_look['dress']>=8 else garment_dress.build_v7 if brow_look['dress']>=7 else garment_dress.build_v6 if brow_look['dress']>=6 else garment_dress.build_v5 if brow_look['dress']>=5 else garment_dress.build_v3 if brow_look['dress']>=4 else garment_dress.build_v2 if brow_look['dress']>=2 else garment_dress.build)(body,rig); print('ROBIN: dress',dress_info)
     except Exception:
         import traceback
