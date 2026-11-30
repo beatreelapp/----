@@ -1,0 +1,182 @@
+{
+  "requested_controls": {
+    "femininity": 1.0,
+    "age": 0.5,
+    "proportions": 0.5,
+    "cupsize": 1.0,
+    "vertical": 0.85,
+    "firmness": 0.85,
+    "distance": 0.35,
+    "waist": 0.0,
+    "hip": 0.75,
+    "buttocks": 0.85,
+    "thigh": 0.75,
+    "calf": 0.6,
+    "muscle": 0.8,
+    "weight": 0.5
+  },
+  "mpfb_gender": 0.0,
+  "visible_body_bounds_cm": [
+    97.12,
+    39.5,
+    159.11
+  ],
+  "bones": 163,
+  "mesh": "Robin | MPFB body",
+  "face": {
+    "nose-width1": -0.3,
+    "nose-width2": -0.25,
+    "nose-point-width": -0.5,
+    "nose-flaring": -0.35,
+    "nose-hump": 0.2,
+    "nose-greek": -0.3,
+    "head-age": 0.6,
+    "chin-height": -0.25,
+    "chin-prominent": 0.25,
+    "mouth-upperlip-volume": 0.25,
+    "mouth-lowerlip-volume": 0.4,
+    "eye-height2": -0.3,
+    "eye-corner2": 0.3,
+    "cheek-bones": 0.25,
+    "chin-width": -1,
+    "head-oval": 0.6,
+    "head-scale-horiz": -0.25,
+    "head-back-scale-depth": 0.1,
+    "forehead-scale-vert": -0.3,
+    "neck-scale-horiz": -0.3,
+    "neck-double": -0.5,
+    "head-fat": -0.45,
+    "chin-bones": -1,
+    "chin-jaw-drop": -0.2,
+    "nose-nostrils-width": -0.3,
+    "nose-width3": -0.3,
+    "nose-point": 0.2,
+    "nose-scale-vert": 0.1,
+    "mouth-cupidsbow": 0.6,
+    "mouth-upperlip-height": 0.15,
+    "mouth-lowerlip-height": 0.25,
+    "mouth-scale-horiz": -0.15,
+    "mouth-philtrum-volume": 0.3,
+    "cheek-volume": -0.45,
+    "mouth-trans-backward": 0.4,
+    "torso-scale-depth": 0.1,
+    "stomach-pregnant": 0.1
+  },
+  "face_ratios": {
+    "error": "IndexError('list index out of range')"
+  },
+  "head_fit": null,
+  "brows": {
+    "hairs": 2300,
+    "missed": 0,
+    "colour_lin": [
+      0.403,
+      0.15,
+      0.1
+    ],
+    "rest_gap": {
+      "max_mm": 0.06,
+      "mean_mm": 0.05
+    },
+    "posed_gap": {
+      "max_mm": 12.66,
+      "mean_mm": 4.352
+    }
+  },
+  "lashes": {
+    "eye.L_up_loop": 14,
+    "eye.L_up": 150,
+    "eye.L_low_loop": 16,
+    "eye.L_low": 45,
+    "eye.R_up_loop": 14,
+    "eye.R_up": 150,
+    "eye.R_low_loop": 16,
+    "eye.R_low": 45,
+    "groups": 6,
+    "rest_gap": {
+      "max_mm": 0.24,
+      "mean_mm": 0.067
+    },
+    "lid_thick": {
+      "moved": 250,
+      "max_mm": 0.48
+    },
+    "eyeliner": {
+      "triangles": 650
+    },
+    "inside_closed_before": {
+      "inside_pct": 2.63,
+      "deepest_mm": 0.54
+    },
+    "blink_gap": {
+      "max_mm": 1.09,
+      "mean_mm": 0.218
+    }
+  },
+  "lid_margin": {},
+  "blink": {},
+  "hair": {
+    "pony": 70175,
+    "left": 0,
+    "right": 0,
+    "baby": 1224,
+    "barber_cut": 517,
+    "follicle_copies": 69672,
+    "outline": {
+      "segments": 526,
+      "active": 484,
+      "filled_head_verts": 348,
+      "filled_frac": 0.088
+    },
+    "strands": 140554,
+    "points": 6282726,
+    "tie": [
+      -0.0,
+      0.055,
+      1.521
+    ],
+    "scalp_tris": 7865,
+    "matte": 1
+  },
+  "neck": {
+    "lock": 1.0,
+    "masked": [
+      "chin-height-decr",
+      "chin-prominent-incr",
+      "chin-width-decr",
+      "chin-bones-decr",
+      "chin-jaw-drop-decr"
+    ]
+  },
+  "dress": {
+    "version": 8,
+    "print": "cherry",
+    "bodice": {
+      "faces": 5834,
+      "top_edge": 488,
+      "pins": 488,
+      "outline_pts": 302,
+      "filled": 6374,
+      "circles": 2,
+      "foam_mm": 6.0,
+      "max_lift_mm": 10.2,
+      "tension": {
+        "moved": 2092,
+        "max_out_mm": 75.0
+      },
+      "uv_islands": 1
+    },
+    "skirt": {
+      "top_z": 0.958,
+      "seam_z": 0.878,
+      "hem_z": 0.649,
+      "hem_drop_mm": 19.5,
+      "drop_cm": 8.0
+    },
+    "hidden_skin_verts": 216,
+    "waist_z": 1.026,
+    "apex_z": 1.145,
+    "crotch_z": 0.734,
+    "armpit_z": 1.199
+  }
+}
