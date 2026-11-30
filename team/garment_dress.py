@@ -429,7 +429,22 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
             mv = ((avg - V) * Nv).sum(1); V[inner] += 0.55 * mv[inner, None] * Nv[inner]
         else: V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
-    tinfo = _apply_tension(V, S, M, tension, nbr) if tension else None
+    tinfo = None
+    if tension:
+        # targets from his arc, then the cloth relaxes like stretched fabric (no folds or tears): umbrella smoothing in the
+        # moved zone, never behind the arc target, never closer to her skin than 'want'
+        Vt = V.copy(); tinfo = _apply_tension(Vt, S, M, tension, [np.array([], int)] * len(V))
+        moved = (V[:, 1] - Vt[:, 1]) > 0.0005; zone = moved.copy()
+        for _ in range(4): zone = zone | np.array([zone[n].any() if len(n) else False for n in nbr])
+        zone &= ~np.isin(np.arange(len(V)), bverts)
+        fm = np.where(moved, Vt[:, 1], np.inf); V[moved, 1] = np.minimum(V[moved, 1], Vt[moved, 1])
+        deg = np.array([len(n) for n in nbr]); owner = np.repeat(np.arange(len(V)), deg); flat = np.concatenate([n for n in nbr if len(n)])
+        for it in range(60):
+            acc = np.zeros_like(V); np.add.at(acc, owner, V[flat]); avg = acc / np.maximum(deg, 1)[:, None]
+            V[zone] += 0.5 * (avg[zone] - V[zone])
+            V[:, 1] = np.minimum(V[:, 1], fm)
+            dd = ((V - Vs) * Nv).sum(1); low = zone & (dd < want); V[low] += (want[low] - dd[low])[:, None] * Nv[low]
+        tinfo['zone'] = int(zone.sum())
     ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
