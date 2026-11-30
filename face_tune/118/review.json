@@ -1,0 +1,27 @@
+{
+  "closest": "E",
+  "differences": [
+    "الجبهة أطول وأكثر تدويرًا مقارنة بالمرجع",
+    "بروز الأنف وعمقه يحتاجان زيادة طفيفة",
+    "شكل الفك والذقن بحاجة لضبط خفيف"
+  ],
+  "explanation": "النموذج E يقترب من الملامح العامة للمرجع، ولكن توجد فروق طفيفة في ارتفاع الجبهة وعمق الأنف وشكل الذقن تظهر عند مقارنة المحيطين.",
+  "values": {
+    "forehead-scale-vert": -0.15,
+    "nose-scale-depth": 0.1,
+    "chin-prominent": 0.1
+  },
+  "reasons": {
+    "forehead-scale-vert": "تقليل ارتفاع الجبهة لتقريبها من الخط المرجعي",
+    "nose-scale-depth": "زيادة بروز الأنف ليتطابق مع صورة البروفايل",
+    "chin-prominent": "تحسين بروز الذقن ليماثل المرجع"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "forehead-scale-vert": -0.15,
+    "nose-scale-depth": 0.1,
+    "chin-prominent": 0.1
+  },
+  "values_rejected": {}
+}
