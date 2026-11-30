@@ -760,6 +760,45 @@ def cyl_uv(ob, xc, yc, nth=96, dz=0.01):
             uv.data[li].uv = (float(u), float(Vv[vi]))
 
 
+def relax_uv(ob, xc, yc):
+    """Bodice (curvy: cups, cleavage): a real low-stretch unwrap (Blender's conformal), cut at the back centre, then turned and
+    scaled to match the tailor's pattern so the cherries stay upright and 1.2 cm, never smeared."""
+    import bmesh
+    me = ob.data; L = me.uv_layers['print']
+    tgt = np.array([tuple(d.uv) for d in L.data]) * [TILE_W, TILE_H]
+    Q = np.array([tuple(v.co) for v in me.vertices]); th = np.arctan2(Q[:, 1] - yc, Q[:, 0] - xc); th = np.where(th > math.pi / 2, th - 2 * math.pi, th)
+    bm = bmesh.new(); bm.from_mesh(me)
+    for e in bm.edges:
+        a_, b_ = e.verts; e.seam = abs(th[a_.index] - th[b_.index]) > math.pi
+    bm.to_mesh(me); bm.free()
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    with bpy.context.temp_override(active_object=ob, object=ob, selected_objects=[ob], selected_editable_objects=[ob]):
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.unwrap(method='ANGLE_BASED', margin=0.0); bpy.ops.object.mode_set(mode='OBJECT')
+    src = np.array([tuple(d.uv) for d in me.uv_layers['print'].data])
+    # islands (faces joined across non-seam edges); fit each with a similarity transform (turn + uniform scale + shift)
+    par = list(range(len(me.polygons)))
+    def f_(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    seam = {tuple(sorted(e.vertices)) for e in me.edges if e.use_seam}; owner = {}
+    for poly in me.polygons:
+        for ek in poly.edge_keys:
+            if ek in seam: continue
+            if ek in owner: par[f_(poly.index)] = f_(owner[ek])
+            else: owner[ek] = poly.index
+    isl = {}
+    for poly in me.polygons: isl.setdefault(f_(poly.index), []).extend(poly.loop_indices)
+    out = src.copy()
+    for loops in isl.values():
+        X = src[loops]; Y = tgt[loops]; mx, my = X.mean(0), Y.mean(0); Xc, Yc = X - mx, Y - my
+        Um, Sg, Vt = np.linalg.svd(Yc.T @ Xc); Dm = np.diag([1, np.sign(np.linalg.det(Um @ Vt))]); Rm = Um @ Dm @ Vt
+        sc = np.trace(np.diag(Sg) @ Dm) / max((Xc ** 2).sum(), 1e-12)
+        out[loops] = (sc * (Rm @ Xc.T)).T + my
+    for i, d in enumerate(me.uv_layers['print'].data): d.uv = (float(out[i, 0] / TILE_W), float(out[i, 1] / TILE_H))
+    return len(isl)
+
+
 def cherry_material():
     import pathlib
     m = bpy.data.materials.new('Robin cherry cotton'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
@@ -778,7 +817,7 @@ def build_v8(body, rig):
     bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=True)
     P = M['P']; limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
     yc = float(np.median(P[M['skin'] & ~limbs & (np.abs(P[:, 2] - M['waist_z']) < 0.01), 1]))
-    cyl_uv(bod, M['xc'], yc)
+    cyl_uv(bod, M['xc'], yc); bi['uv_islands'] = relax_uv(bod, M['xc'], yc)
     sk, hide2, si = make_yoke_flounce(body, rig, M, drop=drop, uv=True)
     nbc = [[] for _ in P]
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
