@@ -202,8 +202,8 @@ def make_skirt(body, M, length_below_crotch=0.085, flare=0.075, n_around=112, n_
                     hem_drop_mm=round(float((hem_z - Q[-n_around:, 2].mean()) * 1000), 1))
 
 
-def finish(body, rig, objs, hide_mask):
-    mat = dress_material()
+def finish(body, rig, objs, hide_mask, mat=None):
+    mat = mat or dress_material()
     for ob in objs:
         ob.data.materials.append(mat)
         so = ob.modifiers.new('thickness', 'SOLIDIFY'); so.thickness = 0.0012; so.offset = 1.0; so.use_rim = True     # closed hem: no seeing inside
@@ -295,7 +295,16 @@ def _smooth_torso(body, M):
     bpy.data.objects.remove(tmp); return me
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
+def _split_outline(path):
+    borders, circles = [], []
+    for l in _outline_world(path):
+        ext = np.ptp(l, axis=0).max(); closed = np.linalg.norm(l[0] - l[-1]) < 0.015
+        if closed and ext < 0.09: circles.append((l.mean(0), float(np.linalg.norm(l - l.mean(0), axis=1).max())))
+        else: borders.append(l)
+    return borders, circles
+
+
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt'):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -305,7 +314,8 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     bvh = BVHTree.FromPolygons([tuple(v) for v in S.tolist()], [tuple(f) for f in Fs])
     # the user's line, projected onto this surface (it was drawn on a slightly different smoothing)
     L = []
-    for l in _outline_world():
+    borders, circles = _split_outline(path)
+    for l in borders:
         L.append(np.array([tuple(bvh.find_nearest(tuple(q))[0]) for q in l]))
     A = np.concatenate([l[:-1] for l in L]); B = np.concatenate([l[1:] for l in L])
     E = np.array([tuple(e.vertices) for e in me.edges])
@@ -377,6 +387,13 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     # the cloth rests on a softened copy of her skin (nipples and small dips do not show through fabric)
     nbr0 = [np.array(n) for n in nb]
     Vsrc = Vs.copy()
+    # the user's circles (over the nipples): inside them the cloth rests on a flattened skin, blended out at the rim
+    zw = np.zeros(len(Vs))
+    for c, r in circles:
+        dc = np.linalg.norm(Vs - c, axis=1); x = np.clip((1.35 * r - dc) / (0.6 * r), 0, 1); zw = np.maximum(zw, x * x * (3 - 2 * x))
+    for it in range(60):
+        avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
+        Vs = Vs + 0.6 * (avg - Vs) * zw[:, None]
     for it in range(6):                                   # soften the tips (plain smoothing), then shape-preserving passes
         avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
         Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.6)
@@ -414,12 +431,14 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006):
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
         if d < 0.014 and filled[k] and dS[k] > 0.02: hide[i] = True
+    for c, r in circles:                                  # the skin under the circles is always covered (and flattened cloth sits above it)
+        hide |= M['skin'] & (np.linalg.norm(P - c, axis=1) < 1.25 * r)
     # the mask removes every face touching a hidden vertex (her faces are 1-2 cm): keep only vertices whose whole ring is hidden
     nbc = [[] for _ in P]
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
     hide = np.array([hide[i] and all(hide[j] for j in nbc[i]) for i in range(len(P))])
     bpy.data.meshes.remove(me)
-    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()))
+    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()), circles=len(circles))
 
 
 def build_v2(body, rig):
@@ -430,4 +449,83 @@ def build_v2(body, rig):
     hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.01)
     n_hidden = finish(body, rig, [bod, sk], hide)
     return [bod, sk], dict(version=2, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                           apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v3: evening gown (user's design, 30 Nov 2026): emerald satin, strapless, open back to the waist,
+# fitted skirt above the knee, his circles flatten the cloth over the nipples ----------------
+def satin_material(rgb=(0.006, 0.085, 0.04)):
+    m = bpy.data.materials.new('Robin emerald satin'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
+    bs.inputs['Base Color'].default_value = rgb + (1,); bs.inputs['Roughness'].default_value = 0.3
+    for k, v in (('Anisotropic', 0.65), ('Sheen Weight', 0.45), ('Sheen Roughness', 0.35), ('Specular IOR Level', 0.55)):
+        if k in bs.inputs: bs.inputs[k].default_value = v
+    if 'Sheen Tint' in bs.inputs: bs.inputs['Sheen Tint'].default_value = (0.35, 0.8, 0.6, 1)
+    tg = nt.nodes.new('ShaderNodeTangent'); tg.direction_type = 'RADIAL'; tg.axis = 'Z'
+    if 'Tangent' in bs.inputs: nt.links.new(tg.outputs['Tangent'], bs.inputs['Tangent'])
+    return m
+
+
+def _hull_radius(P2, xc, yc, th):
+    """Radius of the 2D convex hull of a body slice, per angle (a fitted skirt spans between the thighs)."""
+    pts = sorted(map(tuple, np.round(P2, 6)))                 # monotone-chain convex hull (no scipy in Blender)
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0: lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(up) >= 2 and cross(up[-2], up[-1], p) <= 0: up.pop()
+        up.append(p)
+    H = np.array(lo[:-1] + up[:-1]); H = np.vstack([H, H[:1]])
+    out = np.zeros(len(th))
+    for k, a in enumerate(th):
+        d = np.array([math.cos(a), math.sin(a)]); best = 0.0
+        for p0, p1 in zip(H[:-1] - [xc, yc], H[1:] - [xc, yc]):
+            e = p1 - p0; den = d[0] * e[1] - d[1] * e[0]
+            if abs(den) < 1e-12: continue
+            t = (p0[0] * e[1] - p0[1] * e[0]) / den; u = (p0[0] * d[1] - p0[1] * d[0]) / den
+            if t > 0 and -1e-6 <= u <= 1 + 1e-6: best = max(best, t)
+        out[k] = best
+    return out
+
+
+def make_skirt_fitted(body, rig, M, ease_top=0.004, ease_hem=0.010, n_around=96, n_rings=40):
+    P, skin, xc, wz = M['P'], M['skin'], M['xc'], M['waist_z']
+    knee = min(float((rig.matrix_world @ rig.pose.bones[b].head).z) for b in ('lowerleg01.L', 'lowerleg01.R'))
+    hem_z = knee + 0.07
+    limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    low = skin & ~limbs
+    yc = float(np.median(P[low & (np.abs(P[:, 2] - wz) < 0.01), 1]))
+    th = np.linspace(-math.pi, math.pi, n_around, endpoint=False)
+    rings = []; widest = None
+    for k in range(n_rings):
+        t = k / (n_rings - 1); z = (wz + 0.012) - t * (wz + 0.012 - hem_z)
+        sl = low & (np.abs(P[:, 2] - z) < 0.008)
+        r = _hull_radius(P[sl][:, :2], xc, yc, th) + ease_top + (ease_hem - ease_top) * t
+        if widest is not None and z < M['crotch_z'] + 0.05: r = np.maximum(r, widest * (0.97 - 0.12 * max(0.0, (M['crotch_z'] - z) / max(M['crotch_z'] - hem_z, 1e-3))))
+        if z < M['crotch_z'] + 0.12 and (widest is None or r.mean() > widest.mean()): widest = r.copy()
+        rings.append(np.c_[xc + r * np.cos(th), yc + r * np.sin(th), np.full(n_around, z)])
+    R = np.array(rings)
+    for _ in range(3):                                      # smooth along the height (no ridges)
+        R[1:-1] = R[1:-1] * 0.5 + (R[:-2] + R[2:]) * 0.25
+    verts = R.reshape(-1, 3)
+    faces = [[k * n_around + i, k * n_around + (i + 1) % n_around, (k + 1) * n_around + (i + 1) % n_around, (k + 1) * n_around + i]
+             for k in range(n_rings - 1) for i in range(n_around)]
+    ob = _obj_from('Robin | dress skirt', verts, faces)
+    # skin fully inside the skirt is hidden (keeps the skin from poking through when she moves)
+    hide = low & (P[:, 2] < wz - 0.02) & (P[:, 2] > hem_z + 0.035)
+    return ob, hide, dict(hem_z=round(hem_z, 3), knee_z=round(knee, 3), rings=n_rings, around=n_around)
+
+
+def build_v3(body, rig):
+    M = measure(body, rig)
+    bod, hide, bi = make_bodice_outline(body, M, path='refs/dress_outline_v3.txt')
+    sk, hide2, si = make_skirt_fitted(body, rig, M)
+    P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.005)
+    nbc = [[] for _ in P]
+    for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
+    hide2 = np.array([hide2[i] and all(hide2[j] for j in nbc[i]) for i in range(len(P))])
+    n_hidden = finish(body, rig, [bod, sk], hide | hide2, mat=satin_material())
+    return [bod, sk], dict(version=3, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
