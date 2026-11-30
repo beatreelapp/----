@@ -535,3 +535,77 @@ def build_v3(body, rig):
     n_hidden = finish(body, rig, [bod, sk], hide | hide2, mat=satin_material())
     return [bod, sk], dict(version=3, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v5: bandage dress (user's idea, 30 Nov 2026): the v3 cut (strapless, V front, open back, his circles,
+# fitted skirt) wrapped in 5 cm strips. Each strip is a real piece of cloth that bulges a little and overlaps the strip
+# below it (shingles: no gap shows), knit fabric with a hair-like sheen running along the strip ----------------
+def bandage_material(rgb=(0.0016, 0.030, 0.014)):
+    m = bpy.data.materials.new('Robin emerald bandage knit'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
+    bs.inputs['Base Color'].default_value = rgb + (1,); bs.inputs['Roughness'].default_value = 0.5
+    for k, v in (('Anisotropic', 0.75), ('Sheen Weight', 0.6), ('Sheen Roughness', 0.35), ('Specular IOR Level', 0.3)):
+        if k in bs.inputs: bs.inputs[k].default_value = v
+    if 'Sheen Tint' in bs.inputs: bs.inputs['Sheen Tint'].default_value = (0.25, 0.7, 0.5, 1)
+    tg = nt.nodes.new('ShaderNodeTangent'); tg.direction_type = 'RADIAL'; tg.axis = 'Z'      # sheen runs around her, along each strip
+    if 'Tangent' in bs.inputs: nt.links.new(tg.outputs['Tangent'], bs.inputs['Tangent'])
+    # knit grain: fine noise stretched along the strip (like many hairs side by side), very soft
+    tc = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (0.25, 0.25, 6.0)
+    nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 60.0; nz.inputs['Detail'].default_value = 1.0
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.06; bp.inputs['Distance'].default_value = 0.002
+    nt.links.new(tc.outputs['Object'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], nz.inputs['Vector'])
+    nt.links.new(nz.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], bs.inputs['Normal'])
+    return m
+
+
+def make_bandage(objs, xc, yc, H=0.05, ov=0.005, top_off=0.0006, bot_off=0.0020, bulge=0.0007, step=0.01):
+    """Cut the dress surface into horizontal strips H tall (each reaches ov below its seam), lift each one: low edge over
+    the strip below, round in the middle. Returns one mesh object holding every strip."""
+    import bmesh
+    bm = bmesh.new()
+    for ob in objs:
+        b2 = bmesh.new(); b2.from_mesh(ob.data); b2.normal_update()
+        s = sum((v.normal.x * (v.co.x - xc) + v.normal.y * (v.co.y - yc)) for v in b2.verts)
+        if s < 0: bmesh.ops.reverse_faces(b2, faces=b2.faces[:])
+        tmp = bpy.data.meshes.new('tmp'); b2.to_mesh(tmp); b2.free(); bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+        bpy.data.objects.remove(ob)
+    zmin = min(v.co.z for v in bm.verts); zmax = max(v.co.z for v in bm.verts)
+    seams = [zmin + 0.004 + k * H for k in range(int((zmax - zmin) / H) + 2)]
+    cuts = sorted({round(z, 5) for s0 in seams for z in [s0, s0 - ov] + [s0 + j * step for j in range(1, int(H / step))]})
+    for z in cuts:
+        if zmin < z < zmax:
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
+    bm.normal_update(); bm.verts.index_update()
+    V, F = [], []
+    for k, s0 in enumerate(seams):
+        lo, hi = s0 - ov, s0 + H
+        fs = [f for f in bm.faces if lo - 1e-5 <= f.calc_center_median().z <= hi + 1e-5]
+        if not fs: continue
+        idx = {}
+        for f in fs:
+            row = []
+            for v in f.verts:
+                if v.index not in idx:
+                    s = min(max((v.co.z - lo) / (hi - lo), 0.0), 1.0)
+                    off = top_off + (bot_off - top_off) * (1 - s) + bulge * math.sin(math.pi * s)
+                    idx[v.index] = len(V); V.append(tuple(v.co + v.normal * off))
+                row.append(idx[v.index])
+            F.append(row)
+    bm.free()
+    return _obj_from('Robin | bandage dress', V, F), dict(strips=len(seams), faces=len(F))
+
+
+def build_v5(body, rig):
+    M = measure(body, rig)
+    bod, hide, bi = make_bodice_outline(body, M, path='refs/dress_outline_v3.txt')
+    sk, hide2, si = make_skirt_fitted(body, rig, M)
+    P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    yc = float(np.median(P[M['skin'] & ~arms & (np.abs(P[:, 2] - M['waist_z']) < 0.01), 1]))
+    dress, info = make_bandage([bod, sk], M['xc'], yc)
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] - 0.03)
+    nbc = [[] for _ in P]
+    for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
+    hide2 = np.array([hide2[i] and all(hide2[j] for j in nbc[i]) for i in range(len(P))])
+    n_hidden = finish(body, rig, [dress], hide | hide2, mat=bandage_material())
+    dress.modifiers['thickness'].thickness = 0.0009
+    return [dress], dict(version=5, bandage=info, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                         apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))

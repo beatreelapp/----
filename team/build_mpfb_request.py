@@ -1474,7 +1474,7 @@ if brow_look.get('torso-export',0)>0:             # torso for the user's dress-o
 if brow_look.get('dress',0)>0:                    # Robin's summer dress (separate objects, cloth skirt), step 1
     sys.path.insert(0,str(pathlib.Path('team').resolve())); import garment_dress
     if brow_look['dress']==3: os.environ['ROBIN_DRESS_NOMASK']='1'      # check: dress without the skin mask
-    try: dress_objs,dress_info=(garment_dress.build_v3 if brow_look['dress']>=4 else garment_dress.build_v2 if brow_look['dress']>=2 else garment_dress.build)(body,rig); print('ROBIN: dress',dress_info)
+    try: dress_objs,dress_info=(garment_dress.build_v5 if brow_look['dress']>=5 else garment_dress.build_v3 if brow_look['dress']>=4 else garment_dress.build_v2 if brow_look['dress']>=2 else garment_dress.build)(body,rig); print('ROBIN: dress',dress_info)
     except Exception:
         import traceback
         for ln in traceback.format_exc().splitlines(): print('ROBIN: dress error |',ln)
@@ -1679,6 +1679,11 @@ if dress_objs:                                    # closer dress views: from the
     for nm,dv in (('dress_front',(0,-1,0)),('dress_34',(0.7071,-0.7071,0)),('dress_side',(1,0,0)),('dress_back',(0,1,0))):
         cam.location=dc+Vector(dv)*4; cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
         scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
+    os_=cam.data.ortho_scale; cz=Vector((center.x,center.y,(dress_info['waist_z']+dress_info['apex_z'])/2+0.02)); cam.data.ortho_scale=0.42
+    for nm,dv in (('dress_close34',(0.7071,-0.7071,0)),('dress_closeback',(-0.5,0.866,0))):   # close-ups of the fabric
+        cam.location=cz+Vector(dv)*4; cam.rotation_euler=(cz-cam.location).to_track_quat('-Z','Y').to_euler()
+        scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
+    cam.data.ortho_scale=os_
     # check view: the dress alone (body hidden), front
     hidden=[o for o in scene.objects if o.type=='MESH' and o not in dress_objs and not o.hide_render]
     for o in hidden: o.hide_render=True
