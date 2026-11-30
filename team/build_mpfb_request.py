@@ -1566,6 +1566,25 @@ rest()
 print('ROBIN: motion test renders done (saved .blend stays in rest pose)')
 scene.render.engine='CYCLES'
 scene.cycles.device='CPU'
+if os.environ.get('ROBIN_GPU') == '1':
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for backend in ('OPTIX', 'CUDA'):
+        try:
+            prefs.compute_device_type = backend
+            devices = prefs.get_devices_for_type(backend)
+        except (TypeError, RuntimeError) as exc:
+            print(f'ROBIN: {backend} unavailable: {exc}', flush=True)
+            continue
+        for device in devices:
+            device.use = device.type == backend
+        enabled = [device.name for device in devices if device.use]
+        if enabled:
+            scene.cycles.device = 'GPU'
+            print(f'ROBIN: Cycles {backend} devices: {", ".join(enabled)}', flush=True)
+            break
+        print(f'ROBIN: no {backend} devices found', flush=True)
+    else:
+        raise RuntimeError('ROBIN_GPU=1 requires an OptiX or CUDA device')
 scene.cycles.samples=16
 scene.render.threads_mode='AUTO'
 scene.render.resolution_x=scene.render.resolution_y=600
