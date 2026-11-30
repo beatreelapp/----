@@ -2,7 +2,7 @@ name: Robin - Kaggle build
 
 on:
   pull_request:
-    types: [opened]
+    types: [synchronize]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -41,7 +41,7 @@ jobs:
       - name: Prepare Robin inputs
         id: inputs
         env:
-          VARIANTS: ${{ inputs.variants || 'E: brows=1, brow-shade=-0.4, lashes=1, lid-thick=0.6, eyeliner=1, hairline-cm=3, hair-style=4, dress=8, skirt-drop=8' }}
+          VARIANTS: "${{ inputs.variants || 'E: brows=1, brow-shade=-0.4, lashes=1, lid-thick=0.6, eyeliner=1, hairline-cm=3, hair-style=4, dress=8, skirt-drop=8' }}"
         run: |
           stage="$RUNNER_TEMP/robin-input"
           mkdir -p "$stage"
