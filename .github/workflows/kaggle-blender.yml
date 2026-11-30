@@ -1,0 +1,83 @@
+name: Kaggle Blender GPU test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-robin-blender-gpu
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: kaggle/blender
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Kaggle CLI
+        # The Kaggle CLI imports six even though its package does not declare it.
+        run: python -m pip install 'kaggle>=1.8,<3' six
+
+      - name: Submit and wait for the render
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KERNEL: sahnouneothmane/robin-blender-gpu
+        shell: bash
+        run: |
+          : "${KAGGLE_API_TOKEN:?Missing GitHub secret KAGGLE_API_TOKEN}"
+          kernel_dir="$RUNNER_TEMP/robin-blender-kernel"
+          mkdir -p "$kernel_dir"
+          cp kaggle/blender/kernel-metadata.json "$kernel_dir/"
+          # Identify this submission even if Kaggle still serves an older run's output.
+          {
+            printf 'GITHUB_RUN = "%s/%s"\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+            cat kaggle/blender/run.py
+          } > "$kernel_dir/run.py"
+          kaggle kernels push -p "$kernel_dir"
+
+          deadline=$((SECONDS + 2400))
+          while (( SECONDS < deadline )); do
+            if status=$(timeout 20s kaggle kernels status "$KERNEL"); then
+              printf '%s\n' "$status"
+              case "$status" in
+                *'has status "KernelWorkerStatus.COMPLETE"'*|*'has status "COMPLETE"'*)
+                  mkdir -p kaggle-output
+                  if timeout 20s kaggle kernels output "$KERNEL" -p kaggle-output -o; then
+                    if [[ -s kaggle-output/test.png && -s kaggle-output/render.log ]] &&
+                        grep -Fxq "GitHub run $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" kaggle-output/render.log; then
+                      exit 0
+                    fi
+                  fi
+                  ;;
+                *'KernelWorkerStatus.ERROR'*|*'KernelWorkerStatus.CANCEL'*|*'has status "ERROR"'*|*'has status "CANCEL'*)
+                  kaggle kernels logs "$KERNEL" || true
+                  exit 1
+                  ;;
+              esac
+            fi
+            remaining=$((deadline - SECONDS))
+            if (( remaining > 0 )); then
+              sleep "$((remaining < 30 ? remaining : 30))"
+            fi
+          done
+          echo 'Timed out waiting for this Kaggle run and its output.' >&2
+          exit 1
+
+      - name: Upload render and log
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-blender-test
+          path: |
+            kaggle-output/test.png
+            kaggle-output/render.log
+          if-no-files-found: error
