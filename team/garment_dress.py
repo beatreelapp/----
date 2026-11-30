@@ -454,12 +454,12 @@ def build_v2(body, rig):
 
 # ---------------- v3: evening gown (user's design, 30 Nov 2026): emerald satin, strapless, open back to the waist,
 # fitted skirt above the knee, his circles flatten the cloth over the nipples ----------------
-def satin_material(rgb=(0.006, 0.085, 0.04)):
+def satin_material(rgb=(0.0025, 0.042, 0.02)):
     m = bpy.data.materials.new('Robin emerald satin'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
-    bs.inputs['Base Color'].default_value = rgb + (1,); bs.inputs['Roughness'].default_value = 0.3
-    for k, v in (('Anisotropic', 0.65), ('Sheen Weight', 0.45), ('Sheen Roughness', 0.35), ('Specular IOR Level', 0.55)):
+    bs.inputs['Base Color'].default_value = rgb + (1,); bs.inputs['Roughness'].default_value = 0.42
+    for k, v in (('Anisotropic', 0.55), ('Sheen Weight', 0.25), ('Sheen Roughness', 0.45), ('Specular IOR Level', 0.35)):
         if k in bs.inputs: bs.inputs[k].default_value = v
-    if 'Sheen Tint' in bs.inputs: bs.inputs['Sheen Tint'].default_value = (0.35, 0.8, 0.6, 1)
+    if 'Sheen Tint' in bs.inputs: bs.inputs['Sheen Tint'].default_value = (0.2, 0.55, 0.4, 1)
     tg = nt.nodes.new('ShaderNodeTangent'); tg.direction_type = 'RADIAL'; tg.axis = 'Z'
     if 'Tangent' in bs.inputs: nt.links.new(tg.outputs['Tangent'], bs.inputs['Tangent'])
     return m
@@ -499,9 +499,9 @@ def make_skirt_fitted(body, rig, M, ease_top=0.004, ease_hem=0.010, n_around=96,
     th = np.linspace(-math.pi, math.pi, n_around, endpoint=False)
     rings = []; widest = None
     for k in range(n_rings):
-        t = k / (n_rings - 1); z = (wz + 0.012) - t * (wz + 0.012 - hem_z)
+        t = k / (n_rings - 1); z = (wz + 0.004) - t * (wz + 0.004 - hem_z)
         sl = low & (np.abs(P[:, 2] - z) < 0.008)
-        r = _hull_radius(P[sl][:, :2], xc, yc, th) + ease_top + (ease_hem - ease_top) * t
+        r = _hull_radius(P[sl][:, :2], xc, yc, th) + (0.0012 if k == 0 else ease_top) + (ease_hem - ease_top) * t
         if widest is not None and z < M['crotch_z'] + 0.05: r = np.maximum(r, widest * (0.97 - 0.12 * max(0.0, (M['crotch_z'] - z) / max(M['crotch_z'] - hem_z, 1e-3))))
         if z < M['crotch_z'] + 0.12 and (widest is None or r.mean() > widest.mean()): widest = r.copy()
         rings.append(np.c_[xc + r * np.cos(th), yc + r * np.sin(th), np.full(n_around, z)])
@@ -513,7 +513,7 @@ def make_skirt_fitted(body, rig, M, ease_top=0.004, ease_hem=0.010, n_around=96,
              for k in range(n_rings - 1) for i in range(n_around)]
     ob = _obj_from('Robin | dress skirt', verts, faces)
     # skin fully inside the skirt is hidden (keeps the skin from poking through when she moves)
-    hide = low & (P[:, 2] < wz - 0.02) & (P[:, 2] > hem_z + 0.035)
+    hide = low & (P[:, 2] < wz - 0.03) & (P[:, 2] > hem_z + 0.035)
     return ob, hide, dict(hem_z=round(hem_z, 3), knee_z=round(knee, 3), rings=n_rings, around=n_around)
 
 
@@ -522,7 +522,7 @@ def build_v3(body, rig):
     bod, hide, bi = make_bodice_outline(body, M, path='refs/dress_outline_v3.txt')
     sk, hide2, si = make_skirt_fitted(body, rig, M)
     P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
-    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.005)
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] - 0.03)
     nbc = [[] for _ in P]
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
     hide2 = np.array([hide2[i] and all(hide2[j] for j in nbc[i]) for i in range(len(P))])
