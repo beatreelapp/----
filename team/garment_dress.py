@@ -372,6 +372,9 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
         for i, ns in bn.items():
             if len(ns) == 2: Vn[i] = V[i] * 0.4 + (V[ns[0]] + V[ns[1]]) * 0.3
         for i in bn: V[i] = np.array(bvh.find_nearest(tuple(Vn[i]))[0])
+    if open_bottom:                                       # the bottom hem is one level line (parallel to the skirt's top edge)
+        for i in bn:
+            if V[i, 2] < wz + 0.006: V[i, 2] = wz - 0.002
     nb = [[] for _ in V]
     for e in ec2: a, b = e; nb[a].append(b); nb[b].append(a)
     dist = np.full(len(V), 1e9); h = [(0.0, i) for i in top_edge]
@@ -643,3 +646,72 @@ def build_v6(body, rig):
     n_hidden = finish(body, rig, [bod, sk], hide)
     return [bod, sk], dict(version=6, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v7 (user, 30 Nov 2026): bare belly; the skirt is a fitted yoke (a band hugging her hips, level top edge
+# parallel to the top's hem) and a soft flounce sewn under it at his line, with more fabric at the back and sides ----------------
+def make_yoke_flounce(body, rig, M, drop=0.08, yoke_h=0.08, n_around=144, frames=80, seed=7):
+    P, skin, xc, wz = M['P'], M['skin'], M['xc'], M['waist_z']
+    limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    low = skin & ~limbs
+    top_z = wz - drop + 0.012; seam_z = top_z - yoke_h; hem_z = M['crotch_z'] - 0.085
+    yc = float(np.median(P[low & (np.abs(P[:, 2] - top_z) < 0.01), 1]))
+    th = np.linspace(-math.pi, math.pi, n_around, endpoint=False)
+    # yoke: level rings on the convex hull of each body slice (hugs, no crumple), 1.5 mm at the top edge, 3 mm at the seam
+    nr = 12; R = []
+    for k in range(nr):
+        t = k / (nr - 1); z = top_z - t * yoke_h
+        sl = low & (np.abs(P[:, 2] - z) < 0.008)
+        r = _hull_radius(P[sl][:, :2], xc, yc, th) + 0.0015 + 0.0015 * t
+        R.append(r)
+    R = np.array(R)
+    for _ in range(3): R[1:-1] = R[1:-1] * 0.5 + (R[:-2] + R[2:]) * 0.25
+    R = np.maximum.accumulate(R, axis=0)                    # never narrower lower down (a skirt does not tuck in)
+    yv = [(xc + R[k] * np.cos(th), yc + R[k] * np.sin(th), np.full(n_around, top_z - k / (nr - 1) * yoke_h)) for k in range(nr)]
+    yv = np.concatenate([np.c_[a, b, c] for a, b, c in yv])
+    quad = lambda rows: [[k * n_around + i, k * n_around + (i + 1) % n_around, (k + 1) * n_around + (i + 1) % n_around, (k + 1) * n_around + i]
+                         for k in range(rows - 1) for i in range(n_around)]
+    yoke = _obj_from('Robin | dress yoke', yv, quad(nr))
+    # flounce: a cone sewn 6 mm above the seam; extra fabric uneven around her (more at the back and sides, a little random)
+    rng = np.random.default_rng(seed); w_back = (1 + np.sin(th)) / 2
+    var = sum(rng.uniform(0.004, 0.008) * np.sin(h * th + rng.uniform(0, 6.283)) for h in (3, 5, 7))
+    flare = 0.085 + 0.05 * w_back + var
+    r0 = R[-1] + 0.0012; z0 = seam_z + 0.006; nf = 30; fv = []
+    for k in range(nf):
+        t = k / (nf - 1); z = z0 - t * (z0 - hem_z)
+        r = r0 + flare * t ** 1.15
+        fv.append(np.c_[xc + r * np.cos(th), yc + r * np.sin(th), np.full(n_around, z)])
+    fl = _obj_from('Robin | dress flounce', np.concatenate(fv), quad(nf))
+    pin = fl.vertex_groups.new(name='pin'); pin.add(list(range(n_around)), 1.0, 'REPLACE')
+    col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
+    body.collision.thickness_outer = 0.004; body.collision.cloth_friction = 5.0
+    cl = fl.modifiers.new('cloth', 'CLOTH'); st = cl.settings
+    st.quality = 10; st.mass = 0.15; st.tension_stiffness = 8; st.compression_stiffness = 8; st.shear_stiffness = 3; st.bending_stiffness = 0.08
+    st.air_damping = 2.5; st.vertex_group_mass = 'pin'
+    cl.collision_settings.distance_min = 0.003; cl.collision_settings.use_self_collision = True; cl.collision_settings.self_distance_min = 0.002
+    sc = bpy.context.scene; f0, f1 = sc.frame_start, sc.frame_end
+    sc.frame_start = 1; sc.frame_end = frames; cl.point_cache.frame_start = 1; cl.point_cache.frame_end = frames
+    for f in range(1, frames + 1): sc.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get(); ev = fl.evaluated_get(dg)
+    newme = bpy.data.meshes.new_from_object(ev); fl.modifiers.remove(cl); old = fl.data; fl.data = newme; bpy.data.meshes.remove(old)
+    for p in fl.data.polygons: p.use_smooth = True
+    sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
+    body.modifiers.remove(body.modifiers['Robin collision'])
+    hide = low & (P[:, 2] < top_z - 0.018) & (P[:, 2] > seam_z - 0.01)
+    Q = np.array([tuple(v.co) for v in fl.data.vertices])
+    return [yoke, fl], hide, dict(top_z=round(top_z, 3), seam_z=round(seam_z, 3), hem_z=round(hem_z, 3),
+                                  hem_drop_mm=round(float((hem_z - Q[-n_around:, 2].mean()) * 1000), 1))
+
+
+def build_v7(body, rig):
+    M = measure(body, rig); drop = float(SKIRT_DROP) or 0.08
+    bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=True)
+    sk, hide2, si = make_yoke_flounce(body, rig, M, drop=drop)
+    P = M['P']
+    nbc = [[] for _ in P]
+    for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
+    hide2 = np.array([hide2[i] and all(hide2[j] for j in nbc[i]) for i in range(len(P))])
+    n_hidden = finish(body, rig, [bod] + sk, hide | hide2)
+    si['drop_cm'] = round(drop * 100, 1)
+    return [bod] + sk, dict(version=7, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
