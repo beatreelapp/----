@@ -6,22 +6,23 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Check Kaggle connection
+      - name: GPU test on Kaggle
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
         run: |
-          [ -n "$KAGGLE_API_TOKEN" ] && echo "token secret: present" || echo "token secret: MISSING"
-          [ -n "$KAGGLE_USERNAME" ] && echo "username secret: present" || echo "username secret: missing"
-          [ -z "$KAGGLE_USERNAME" ] && unset KAGGLE_USERNAME
           pip install -q "kaggle>=1.8" 2>&1 | tail -1
-          kaggle --version
-          kaggle kernels list --mine --page-size 3 && echo "AUTH: OK" || echo "AUTH: FAILED"
-          python3 - <<'PY'
+          mkdir k && cd k
+          cat > run.py <<'PY'
+          import subprocess, time, urllib.request
+          print(subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv"], capture_output=True, text=True).stdout or "NO GPU")
           try:
-              from kaggle.api.kaggle_api_extended import KaggleApi
-              a = KaggleApi(); a.authenticate()
-              print("kaggle user:", a.get_config_value("username") or getattr(a, "config_values", {}).get("username"))
-          except Exception as e:
-              print("user lookup:", type(e).__name__, str(e)[:200])
+              urllib.request.urlopen("https://download.blender.org/", timeout=20); print("INTERNET: OK")
+          except Exception as e: print("INTERNET: FAILED", e)
           PY
+          cat > kernel-metadata.json <<'J'
+          {"id": "sahnouneothmane/robin-gpu-check", "title": "robin-gpu-check", "code_file": "run.py", "language": "python",
+           "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": true, "machine_shape": "NvidiaTeslaT4"}
+          J
+          kaggle kernels push -p . || exit 0
+          for i in $(seq 1 40); do s=$(kaggle kernels status sahnouneothmane/robin-gpu-check 2>&1); echo "$s"; echo "$s" | grep -qiE "complete|error|cancel" && break; sleep 15; done
+          kaggle kernels output sahnouneothmane/robin-gpu-check -p out >/dev/null 2>&1; cat out/*.log 2>/dev/null | python3 -c "import sys,json;[print(x.get('data','').rstrip()) for x in json.load(sys.stdin)]" 2>/dev/null || cat out/* 2>/dev/null | head -40
