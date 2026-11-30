@@ -895,3 +895,91 @@ def build_v8(body, rig):
     si['drop_cm'] = round(drop * 100, 1)
     return [bod] + sk, dict(version=8, print='cherry', bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                             apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v10 (user, 30 Nov 2026): DRAPING. A plain closed base dress from the neck to the knees, real cloth (gravity,
+# collision with her body), no tension and no padding: the "first fitting". Later we cut styles out of it and tighten where
+# he marks. Colour: light heather grey (shows the folds; the colour is only a material, changed later without re-simulating) ----------------
+def heather_material(base=(0.30, 0.30, 0.31)):
+    m = bpy.data.materials.new('Robin heather cotton'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
+    bs.inputs['Roughness'].default_value = 0.85
+    for k, v in (('Sheen Weight', 0.5), ('Sheen Roughness', 0.5), ('Specular IOR Level', 0.3)):
+        if k in bs.inputs: bs.inputs[k].default_value = v
+    tc = nt.nodes.new('ShaderNodeTexCoord')
+    fine = nt.nodes.new('ShaderNodeTexNoise'); fine.inputs['Scale'].default_value = 900.0; fine.inputs['Detail'].default_value = 0.0   # melange threads
+    big = nt.nodes.new('ShaderNodeTexNoise'); big.inputs['Scale'].default_value = 6.0; big.inputs['Detail'].default_value = 1.0       # dye unevenness
+    for n in (fine, big): nt.links.new(tc.outputs['Object'], n.inputs['Vector'])
+    mx = nt.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs[6].default_value = tuple(c * 0.78 for c in base) + (1,); mx.inputs[7].default_value = tuple(min(1, c * 1.22) for c in base) + (1,)
+    nt.links.new(fine.outputs['Fac'], mx.inputs[0])
+    mx2 = nt.nodes.new('ShaderNodeMix'); mx2.data_type = 'RGBA'; mx2.blend_type = 'MULTIPLY'; mx2.inputs[0].default_value = 0.12
+    nt.links.new(mx.outputs[2], mx2.inputs[6]); nt.links.new(big.outputs['Color'], mx2.inputs[7]); nt.links.new(mx2.outputs[2], bs.inputs['Base Color'])
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.05; bp.inputs['Distance'].default_value = 0.0008
+    nt.links.new(fine.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], bs.inputs['Normal'])
+    return m
+
+
+def make_base_dress(body, rig, M, ease=0.012, n_around=128, ring_dz=0.012, frames=70):
+    from mathutils.kdtree import KDTree
+    P, skin, xc = M['P'], M['skin'], M['xc']
+    mw = rig.matrix_world
+    nb = rig.pose.bones.get('neck01') or rig.pose.bones.get('neck')
+    top_z = float((mw @ nb.head).z) + 0.008 if nb else M['armpit_z'] + 0.13
+    knee = min(float((mw @ rig.pose.bones[b].head).z) for b in ('lowerleg01.L', 'lowerleg01.R'))
+    hem_z = knee + 0.01
+    arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    core = skin & ~arms
+    yc = float(np.median(P[core & (np.abs(P[:, 2] - M['waist_z']) < 0.01), 1]))
+    th = np.linspace(-math.pi, math.pi, n_around, endpoint=False)
+    zs = np.arange(top_z, hem_z, -ring_dz); R = []
+    for z in zs:
+        sl = core & (np.abs(P[:, 2] - z) < 0.007)
+        R.append(_hull_radius(P[sl][:, :2], xc, yc, th) if sl.sum() > 4 else (R[-1] if R else np.full(n_around, 0.06)))
+    R = np.array(R)
+    for _ in range(3): R[1:-1] = np.maximum(R[1:-1], R[1:-1] * 0.5 + (R[:-2] + R[2:]) * 0.25)
+    ka = int(np.argmin(np.abs(zs - float(M['apex'][2]))))
+    R[ka:] = np.maximum.accumulate(R[ka:], axis=0)          # below the bust it falls straight (a sack), wider only over the hips
+    R = R + ease; R[0] = R[0] - ease + 0.004                  # the neck ring sits close
+    verts = np.concatenate([np.c_[xc + R[k] * np.cos(th), yc + R[k] * np.sin(th), np.full(n_around, zs[k])] for k in range(len(zs))])
+    nr = len(zs)
+    faces = [[k * n_around + i, k * n_around + (i + 1) % n_around, (k + 1) * n_around + (i + 1) % n_around, (k + 1) * n_around + i]
+             for k in range(nr - 1) for i in range(n_around)]
+    # arm holes: no cloth where her upper arms and shoulders pass through the tube
+    up = skin & np.array([d.startswith(('upperarm', 'lowerarm')) for d in M['dom']]) & (P[:, 2] > M['armpit_z'] - 0.12)
+    kd = KDTree(int(up.sum()))
+    for k, q in enumerate(P[up]): kd.insert(tuple(q), k)
+    kd.balance()
+    keep = []
+    for f in faces:
+        c = verts[f].mean(0)
+        if kd.find(tuple(c))[2] > 0.035: keep.append(f)
+    used = sorted({i for f in keep for i in f}); remap = {v: k for k, v in enumerate(used)}
+    V = verts[used]; F = [[remap[i] for i in f] for f in keep]
+    ob = _obj_from('Robin | base dress', V, F)
+    pin = ob.vertex_groups.new(name='pin'); pin.add([k for k, v in enumerate(V) if v[2] > zs[1] - 1e-4], 1.0, 'REPLACE')
+    cyl_uv(ob, xc, yc)
+    col = body.modifiers.get('Robin collision') or body.modifiers.new('Robin collision', 'COLLISION')
+    body.collision.thickness_outer = 0.004; body.collision.cloth_friction = 5.0
+    cl = ob.modifiers.new('cloth', 'CLOTH'); st = cl.settings
+    st.quality = 8; st.mass = 0.3; st.tension_stiffness = 15; st.compression_stiffness = 15; st.shear_stiffness = 5; st.bending_stiffness = 0.5
+    st.air_damping = 2.0; st.vertex_group_mass = 'pin'
+    cl.collision_settings.distance_min = 0.004; cl.collision_settings.use_self_collision = False
+    sc = bpy.context.scene; f0, f1 = sc.frame_start, sc.frame_end
+    sc.frame_start = 1; sc.frame_end = frames; cl.point_cache.frame_start = 1; cl.point_cache.frame_end = frames
+    import time; t0 = time.time()
+    for f in range(1, frames + 1): sc.frame_set(f)
+    dg = bpy.context.evaluated_depsgraph_get(); ev = ob.evaluated_get(dg)
+    newme = bpy.data.meshes.new_from_object(ev); ob.modifiers.remove(cl); old = ob.data; ob.data = newme; bpy.data.meshes.remove(old)
+    for p in ob.data.polygons: p.use_smooth = True
+    sc.frame_start, sc.frame_end = f0, f1; sc.frame_set(1)
+    body.modifiers.remove(body.modifiers['Robin collision'])
+    Q = np.array([tuple(v.co) for v in ob.data.vertices])
+    return ob, dict(top_z=round(top_z, 3), hem_z=round(hem_z, 3), rings=nr, verts=len(V), armhole_faces_removed=len(faces) - len(keep),
+                    sim_s=round(time.time() - t0, 1), hem_drop_mm=round(float((V[:, 2].min() - Q[:, 2].min()) * 1000), 1))
+
+
+def build_v10(body, rig):
+    M = measure(body, rig)
+    ob, info = make_base_dress(body, rig, M)
+    finish(body, rig, [ob], np.zeros(len(M['P']), bool), mat=heather_material())
+    return [ob], dict(version=10, base=info, waist_z=round(M['waist_z'], 3), apex_z=round(float(M['apex'][2]), 3),
+                      crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
