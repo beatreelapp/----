@@ -454,12 +454,18 @@ def build_v2(body, rig):
 
 # ---------------- v3: evening gown (user's design, 30 Nov 2026): emerald satin, strapless, open back to the waist,
 # fitted skirt above the knee, his circles flatten the cloth over the nipples ----------------
-def satin_material(rgb=(0.0025, 0.042, 0.02)):
+def satin_material(rgb=(0.0012, 0.024, 0.011)):
     m = bpy.data.materials.new('Robin emerald satin'); m.use_nodes = True; nt = m.node_tree; bs = nt.nodes['Principled BSDF']
     bs.inputs['Base Color'].default_value = rgb + (1,); bs.inputs['Roughness'].default_value = 0.42
     for k, v in (('Anisotropic', 0.55), ('Sheen Weight', 0.25), ('Sheen Roughness', 0.45), ('Specular IOR Level', 0.35)):
         if k in bs.inputs: bs.inputs[k].default_value = v
     if 'Sheen Tint' in bs.inputs: bs.inputs['Sheen Tint'].default_value = (0.2, 0.55, 0.4, 1)
+    # soft fabric ripples (satin is never perfectly smooth: no plastic look)
+    tc = nt.nodes.new('ShaderNodeTexCoord'); nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 9.0
+    nz.inputs['Detail'].default_value = 2.0; mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1.0, 1.0, 0.35)
+    bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.12; bp.inputs['Distance'].default_value = 0.004
+    nt.links.new(tc.outputs['Object'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], nz.inputs['Vector'])
+    nt.links.new(nz.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], bs.inputs['Normal'])
     tg = nt.nodes.new('ShaderNodeTangent'); tg.direction_type = 'RADIAL'; tg.axis = 'Z'
     if 'Tangent' in bs.inputs: nt.links.new(tg.outputs['Tangent'], bs.inputs['Tangent'])
     return m
