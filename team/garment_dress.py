@@ -164,8 +164,8 @@ def _radius_fn(P, sel, xc, yc):
     return lambda th: np.interp((th + math.pi) / (2 * math.pi) * 72 - 0.5, np.arange(72), out, period=72)
 
 
-def make_skirt(body, M, length_below_crotch=0.085, flare=0.075, n_around=112, n_rings=34, frames=45):
-    P, skin, xc = M['P'], M['skin'], M['xc']; wz = M['waist_z']; hem_z = M['crotch_z'] - length_below_crotch
+def make_skirt(body, M, length_below_crotch=0.085, flare=0.075, n_around=112, n_rings=34, frames=45, drop=0.0):
+    P, skin, xc = M['P'], M['skin'], M['xc']; wz = M['waist_z'] - drop; hem_z = M['crotch_z'] - length_below_crotch
     lower = skin & ~np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
     band = lower & (P[:, 2] < wz + 0.01) & (P[:, 2] > hem_z - 0.02)
     yc = float(np.median(P[band, 1]))
@@ -304,7 +304,7 @@ def _split_outline(path):
     return borders, circles
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt', foam=0.0, foam_taper=0.03):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt', foam=0.0, foam_taper=0.03, open_bottom=False):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -346,7 +346,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     leak = [i for i in open_v if filled[i] and S[i, 2] > wz + 0.02]
     if leak: raise RuntimeError('Dress outline leaks to the neck/arms at %d open vertices' % len(leak))
     # cloth piece = filled faces above the waist seam
-    keepf = [f for f in Fs if all(filled[f]) and S[f, 2].mean() > wz - (0.022 if foam > 0 else 0.002)]   # with foam: a waistband over the skirt top
+    keepf = [f for f in Fs if all(filled[f]) and S[f, 2].mean() > wz - (0.022 if foam > 0 and not open_bottom else 0.002)]   # with foam: a waistband over the skirt top
     used = sorted({i for f in keepf for i in f}); remap = {v: k for k, v in enumerate(used)}
     V = S[used].copy(); F = [[remap[i] for i in f] for f in keepf]
     # normals (outward), distance to the open edge (not the waist) -> lift: hugging at the edge, 3.5 mm inside
@@ -361,6 +361,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
         for k in range(len(f)): e = tuple(sorted((f[k], f[k - 1]))); ec2[e] = ec2.get(e, 0) + 1
     bverts = sorted({i for e, c in ec2.items() if c == 1 for i in e})
     top_edge = [i for i in bverts if V[i, 2] > wz + 0.006]
+    if open_bottom: top_edge = list(bverts)               # bare belly: the bottom hem is an open edge too (thin, hugging)
     # the top edge: smooth it along itself (no zigzag from the surface triangles), stays on the surface
     bn = {i: [] for i in top_edge}
     for e, c in ec2.items():
@@ -414,7 +415,8 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
         bw = np.clip((0.095 - d) / 0.045, 0, 1); bw = bw * bw * (3 - 2 * bw)
         tf = np.clip(dist / foam_taper, 0, 1); tf = tf * tf * (3 - 2 * tf)
         want = want + foam * bw * tf; bridge_iters = 70
-        wb = np.clip((wz + 0.004 - Vs[:, 2]) / 0.016, 0, 1); want = want + 0.006 * wb * wb * (3 - 2 * wb)   # waistband sits over the skirt
+        if not open_bottom:
+            wb = np.clip((wz + 0.004 - Vs[:, 2]) / 0.016, 0, 1); want = want + 0.006 * wb * wb * (3 - 2 * wb)   # waistband sits over the skirt
     V = Vs + want[:, None] * Nv
     # fabric bridges small dips and bumps (cleavage, nipples): smooth the inside, never closer than 'want' to its own skin point
     nbr = [np.array(n) for n in nb]; inner = t > 0.6
@@ -445,7 +447,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     band = M['skin'] & (P[:, 2] > wz - 0.01) & (P[:, 2] < M['armpit_z'] + 0.05)
     for i in np.nonzero(band)[0]:
         co, k, d = kd2.find(tuple(P[i]))
-        if d < 0.014 and filled[k] and dS[k] > 0.02: hide[i] = True
+        if d < 0.014 and filled[k] and dS[k] > 0.02 and (not open_bottom or S[k, 2] > wz + 0.022): hide[i] = True
     for c, r in circles:                                  # the skin under the circles is always covered (and flattened cloth sits above it)
         hide |= M['skin'] & (np.linalg.norm(P - c, axis=1) < 1.25 * r)
     # the mask removes every face touching a hidden vertex (her faces are 1-2 cm): keep only vertices whose whole ring is hidden
@@ -627,12 +629,17 @@ def build_v5(body, rig):
 
 
 # ---------------- v6: the white summer dress (v2) with hidden foam cups over the bust (user's choice, 30 Nov 2026) ----------------
+SKIRT_DROP = 0.0       # m: the skirt starts this far below the waist, the belly shows between top and skirt (user, 30 Nov 2026)
+
+
 def build_v6(body, rig):
-    M = measure(body, rig)
-    bod, hide, bi = make_bodice_outline(body, M, foam=0.006)
-    sk, si = make_skirt(body, M)
+    M = measure(body, rig); drop = float(SKIRT_DROP)
+    bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=drop > 0)
+    sk, si = make_skirt(body, M, drop=drop)
     P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
-    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.01)
+    if drop > 0: hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - drop - 0.07) & (P[:, 2] < M['waist_z'] - drop - 0.015)
+    else: hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.01)
+    si['drop_cm'] = round(drop * 100, 1)
     n_hidden = finish(body, rig, [bod, sk], hide)
     return [bod, sk], dict(version=6, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                            apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
