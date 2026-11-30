@@ -1,0 +1,30 @@
+{
+  "closest": "E",
+  "differences": [
+    "بروز الذقن مختلف مقارنة بالمرجع",
+    "عرض الأنف وحجم الأرنبة يحتاج تعديل",
+    "انحناء وارتفاع الجمجمة في العرض الجانبي"
+  ],
+  "explanation": "النموذج E يقترب من المرجع ولكن يحتاج تعديلات خفيفة في بروز الذقن وتحديد الوجنتين وشكل الأنف لتطابق أفضل مع الخطوط المحيطية.",
+  "values": {
+    "chin-prominent": 0.2,
+    "nose-width1": -0.15,
+    "cheek-bones": 0.15,
+    "head-scale-depth": -0.1
+  },
+  "reasons": {
+    "chin-prominent": "تحسين محاذاة البروفايل عند منطقة الذقن",
+    "nose-width1": "تقليل عرض جسر الأنف ليلائم المرجع",
+    "cheek-bones": "إبراز عظام الوجنتين بشكل لطيف وزيادة التحديد",
+    "head-scale-depth": "ضبط عمق الجمجمة ليتطابق مع Outline المرجع"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "chin-prominent": 0.2,
+    "nose-width1": -0.15,
+    "cheek-bones": 0.15,
+    "head-scale-depth": -0.1
+  },
+  "values_rejected": {}
+}
