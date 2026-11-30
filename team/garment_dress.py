@@ -346,7 +346,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     leak = [i for i in open_v if filled[i] and S[i, 2] > wz + 0.02]
     if leak: raise RuntimeError('Dress outline leaks to the neck/arms at %d open vertices' % len(leak))
     # cloth piece = filled faces above the waist seam
-    keepf = [f for f in Fs if all(filled[f]) and S[f, 2].mean() > wz - 0.002]
+    keepf = [f for f in Fs if all(filled[f]) and S[f, 2].mean() > wz - (0.022 if foam > 0 else 0.002)]   # with foam: a waistband over the skirt top
     used = sorted({i for f in keepf for i in f}); remap = {v: k for k, v in enumerate(used)}
     V = S[used].copy(); F = [[remap[i] for i in f] for f in keepf]
     # normals (outward), distance to the open edge (not the waist) -> lift: hugging at the edge, 3.5 mm inside
@@ -389,6 +389,9 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     Vsrc = Vs.copy()
     # the user's circles (over the nipples): inside them the cloth rests on a flattened skin, blended out at the rim
     zw = np.zeros(len(Vs))
+    if foam > 0 and not circles:                          # no drawn circles: flatten the skin around both breast tips
+        ap = np.array(M['apex'], float); ap2 = ap.copy(); ap2[0] = 2 * xc - ap[0]
+        circles = [(ap, 0.026), (ap2, 0.026)]
     for c, r in circles:
         dc = np.linalg.norm(Vs - c, axis=1); x = np.clip((1.35 * r - dc) / (0.6 * r), 0, 1); zw = np.maximum(zw, x * x * (3 - 2 * x))
     for it in range(60):
@@ -411,12 +414,15 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
         bw = np.clip((0.095 - d) / 0.045, 0, 1); bw = bw * bw * (3 - 2 * bw)
         tf = np.clip(dist / foam_taper, 0, 1); tf = tf * tf * (3 - 2 * tf)
         want = want + foam * bw * tf; bridge_iters = 70
+        wb = np.clip((wz + 0.004 - Vs[:, 2]) / 0.016, 0, 1); want = want + 0.006 * wb * wb * (3 - 2 * wb)   # waistband sits over the skirt
     V = Vs + want[:, None] * Nv
     # fabric bridges small dips and bumps (cleavage, nipples): smooth the inside, never closer than 'want' to its own skin point
     nbr = [np.array(n) for n in nb]; inner = t > 0.6
     for it in range(bridge_iters):
         avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
-        V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
+        if foam > 0:                                      # move along the normal only (no sliding: the edge stays clean)
+            mv = ((avg - V) * Nv).sum(1); V[inner] += 0.55 * mv[inner, None] * Nv[inner]
+        else: V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
     ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
