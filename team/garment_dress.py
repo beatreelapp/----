@@ -304,7 +304,7 @@ def _split_outline(path):
     return borders, circles
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt'):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt', foam=0.0, foam_taper=0.03):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -402,10 +402,19 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
         Vs = Vs + 0.5 * (avg - Vs) * (t[:, None] > 0.3)
         avg = np.array([Vs[n].mean(0) if len(n) else Vs[k] for k, n in enumerate(nbr0)])
         Vs = Vs - 0.53 * (avg - Vs) * (t[:, None] > 0.3)
+    bridge_iters = 10
+    if foam > 0:
+        # hidden foam cups (user, 30 Nov 2026): a molded dome over each breast, thick in the middle, thinning to nothing
+        # at the open edge (the edge stays a thin fabric edge), and the fabric stretched taut over it
+        ap = np.array(M['apex'], float); ap2 = ap.copy(); ap2[0] = 2 * xc - ap[0]
+        d = np.minimum(np.linalg.norm(Vs - ap, axis=1), np.linalg.norm(Vs - ap2, axis=1))
+        bw = np.clip((0.095 - d) / 0.045, 0, 1); bw = bw * bw * (3 - 2 * bw)
+        tf = np.clip(dist / foam_taper, 0, 1); tf = tf * tf * (3 - 2 * tf)
+        want = want + foam * bw * tf; bridge_iters = 70
     V = Vs + want[:, None] * Nv
     # fabric bridges small dips and bumps (cleavage, nipples): smooth the inside, never closer than 'want' to its own skin point
     nbr = [np.array(n) for n in nb]; inner = t > 0.6
-    for it in range(10):
+    for it in range(bridge_iters):
         avg = np.array([V[n].mean(0) if len(n) else V[k] for k, n in enumerate(nbr)])
         V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
@@ -438,7 +447,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
     hide = np.array([hide[i] and all(hide[j] for j in nbc[i]) for i in range(len(P))])
     bpy.data.meshes.remove(me)
-    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()), circles=len(circles))
+    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()), circles=len(circles), foam_mm=round(foam * 1000, 1), max_lift_mm=round(float(want.max()) * 1000, 1))
 
 
 def build_v2(body, rig):
@@ -609,3 +618,15 @@ def build_v5(body, rig):
     dress.modifiers['thickness'].thickness = 0.0009
     return [dress], dict(version=5, bandage=info, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
                          apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
+
+
+# ---------------- v6: the white summer dress (v2) with hidden foam cups over the bust (user's choice, 30 Nov 2026) ----------------
+def build_v6(body, rig):
+    M = measure(body, rig)
+    bod, hide, bi = make_bodice_outline(body, M, foam=0.006)
+    sk, si = make_skirt(body, M)
+    P = M['P']; arms = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
+    hide |= M['skin'] & ~arms & (P[:, 2] > M['waist_z'] - 0.07) & (P[:, 2] < M['waist_z'] + 0.01)
+    n_hidden = finish(body, rig, [bod, sk], hide)
+    return [bod, sk], dict(version=6, bodice=bi, skirt=si, hidden_skin_verts=n_hidden, waist_z=round(M['waist_z'], 3),
+                           apex_z=round(float(M['apex'][2]), 3), crotch_z=round(M['crotch_z'], 3), armpit_z=round(M['armpit_z'], 3))
