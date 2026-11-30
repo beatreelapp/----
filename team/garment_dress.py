@@ -723,18 +723,41 @@ def build_v7(body, rig):
 TILE_W, TILE_H = 0.09, 0.12
 
 
-def cyl_uv(ob, xc, yc):
-    """Flat pattern for a piece around her body: u = arc length around her (angle x mean radius at that height), v = height."""
+def cyl_uv(ob, xc, yc, nth=96, dz=0.01):
+    """Flat pattern for a piece around her body, like a tailor's pattern: u = real distance around her at that height
+    (from the front centre), v = real distance up along the surface. The cut (zipper) is at the back centre."""
     me = ob.data; Q = np.array([tuple(v.co) for v in me.vertices])
-    th = np.arctan2(Q[:, 1] - yc, Q[:, 0] - xc); th = np.where(th < -math.pi / 2, th + 2 * math.pi, th)   # seam at the back centre
-    r = np.hypot(Q[:, 0] - xc, Q[:, 1] - yc); zb = np.round(Q[:, 2] / 0.01).astype(int)
-    rz = {b: float(np.median(r[zb == b])) for b in np.unique(zb)}
-    ks = sorted(rz); vals = np.array([rz[k] for k in ks])
-    for _ in range(4): vals[1:-1] = vals[1:-1] * 0.5 + (vals[:-2] + vals[2:]) * 0.25
-    R = np.interp(Q[:, 2] / 0.01, ks, vals)
-    U = th * R / TILE_W; Vv = Q[:, 2] / TILE_H
+    th = np.arctan2(Q[:, 1] - yc, Q[:, 0] - xc); th = np.where(th > math.pi / 2, th - 2 * math.pi, th)   # front = -pi/2, seam at the back
+    r = np.hypot(Q[:, 0] - xc, Q[:, 1] - yc)
+    t0 = -1.5 * math.pi; tg = t0 + (np.arange(nth) + 0.5) * 2 * math.pi / nth
+    z0 = Q[:, 2].min() - 1e-6; nz = int((Q[:, 2].max() - z0) / dz) + 2; zg = z0 + np.arange(nz) * dz
+    ti = np.clip(((th - t0) / (2 * math.pi) * nth).astype(int), 0, nth - 1); zi = np.clip(np.round((Q[:, 2] - z0) / dz).astype(int), 0, nz - 1)
+    G = np.full((nz, nth), np.nan); acc = {}
+    for a_, b_, rr in zip(zi, ti, r): acc.setdefault((a_, b_), []).append(rr)
+    for (a_, b_), v in acc.items(): G[a_, b_] = np.median(v)
+    for j in range(nz):                                    # fill empty cells along the ring (periodic), then from the nearest row
+        ok = ~np.isnan(G[j])
+        if ok.sum() >= 2: G[j] = np.interp(tg, np.r_[tg[ok] - 2 * math.pi, tg[ok], tg[ok] + 2 * math.pi], np.tile(G[j, ok], 3))
+    rows = [j for j in range(nz) if not np.isnan(G[j]).any()]
+    for j in range(nz):
+        if np.isnan(G[j]).any(): G[j] = G[min(rows, key=lambda k: abs(k - j))]
+    for _ in range(3):                                     # gentle smoothing (no wobble in the print)
+        G = G * 0.5 + (np.roll(G, 1, 1) + np.roll(G, -1, 1)) * 0.25
+        G[1:-1] = G[1:-1] * 0.5 + (G[:-2] + G[2:]) * 0.25
+    dth = 2 * math.pi / nth
+    U = np.cumsum(G * dth, axis=1); fc = int((-0.5 * math.pi - t0) / dth); U = U - U[:, [fc]]
+    dv = np.sqrt(dz ** 2 + np.diff(G, axis=0) ** 2); Vg = np.vstack([np.zeros((1, nth)), np.cumsum(dv, axis=0)]) + z0
+    fz = np.clip((Q[:, 2] - z0) / dz, 0, nz - 1.001); ft = np.clip((th - t0) / dth - 0.5, 0, nth - 1.001)
+    z_ = fz.astype(int); t_ = ft.astype(int); wz_ = fz - z_; wt = ft - t_
+    bil = lambda A: (A[z_, t_] * (1 - wz_) * (1 - wt) + A[z_ + 1, t_] * wz_ * (1 - wt) + A[z_, t_ + 1] * (1 - wz_) * wt + A[z_ + 1, t_ + 1] * wz_ * wt)
+    Uu = bil(U) / TILE_W; Vv = bil(Vg) / TILE_H
+    C = np.interp(fz, np.arange(nz), (G * dth).sum(1)) / TILE_W      # one full turn, for faces across the back seam
     uv = me.uv_layers.new(name='print'); me.uv_layers.active = uv
-    for lp in me.loops: uv.data[lp.index].uv = (float(U[lp.vertex_index]), float(Vv[lp.vertex_index]))
+    for poly in me.polygons:
+        vs = [me.loops[li].vertex_index for li in poly.loop_indices]; across = np.ptp(th[vs]) > math.pi
+        for li, vi in zip(poly.loop_indices, vs):
+            u = Uu[vi] + (C[vi] if across and th[vi] < -0.5 * math.pi else 0.0)
+            uv.data[li].uv = (float(u), float(Vv[vi]))
 
 
 def cherry_material():
