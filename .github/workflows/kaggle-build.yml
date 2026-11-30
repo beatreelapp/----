@@ -1,0 +1,128 @@
+name: Robin - Kaggle build
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'One variant, e.g. E: brows=1, dress=8'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kaggle-robin-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'kaggle-robin-build' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            team
+            refs
+            kaggle/build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Kaggle CLI
+        run: python -m pip install 'kaggle>=2.2.5,<3' six
+
+      - name: Prepare Robin inputs
+        id: inputs
+        env:
+          VARIANTS: ${{ inputs.variants || 'E: brows=1, brow-shade=-0.4, lashes=1, lid-thick=0.6, eyeliner=1, hairline-cm=3, hair-style=4, dress=8, skirt-drop=8' }}
+        run: |
+          stage="$RUNNER_TEMP/robin-input"
+          mkdir -p "$stage"
+          printf '%s\n' '{"femininity":1.0,"age":0.5,"proportions":0.5,"cupsize":1.0,"vertical":0.85,"firmness":0.85,"distance":0.35,"waist":0.0,"hip":0.75,"buttocks":0.85,"thigh":0.75,"calf":0.6,"muscle":0.8,"weight":0.5}' > "$stage/plan.json"
+          printf '%s/%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$stage/github-run.txt"
+          python - "$stage/face.json" <<'PY'
+          import json, os, pathlib, re, sys
+
+          parts = [part.strip() for part in os.environ["VARIANTS"].split("|") if part.strip()]
+          if len(parts) != 1:
+              raise SystemExit("Supply one Robin variant")
+          part = parts[0]
+          name, _, body = part.partition(":") if ":" in part.split("=")[0] else ("A", ":", part)
+          name = re.sub(r"[^A-Za-z0-9]", "", name.strip())[:8] or "A"
+          if pathlib.Path(name).exists():
+              raise SystemExit(f"Variant {name} conflicts with a path in the repository")
+          values = {}
+          for item in re.split(r"[,،\n]", body):
+              if item.strip():
+                  key, value = item.split("=", 1)
+                  values[key.strip()] = float(value.strip())
+          pathlib.Path(sys.argv[1]).write_text(json.dumps(values, allow_nan=False) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"variant={name}\n")
+          PY
+          # Archive only tracked source, references and the Kaggle build helpers.
+          git archive HEAD team refs kaggle/build/blender_entry.py kaggle/build/results.txt | tar -x -C "$stage"
+
+      - name: Run Robin on Kaggle GPU
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: bash kaggle/build/submit.sh "$RUNNER_TEMP/robin-input" kaggle-output
+
+      - name: Check Robin results
+        run: |
+          python - <<'PY'
+          import json, pathlib
+
+          output = pathlib.Path("kaggle-output")
+          metrics = json.loads((output / "metrics.json").read_text())
+          if metrics["bones"] != 163:
+              raise SystemExit("Robin rig changed")
+          if not (output / "face_34_skin.png").is_file():
+              raise SystemExit("Missing face_34_skin.png")
+          PY
+          {
+            grep -E '^ROBIN: (Cycles .* devices:|downloads and extraction:|build excluding renders:|renders \(|Blender build and renders:)' kaggle-output/render.log
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-robin-${{ steps.inputs.outputs.variant }}
+          path: kaggle-output/
+          if-no-files-found: error
+
+      - name: Publish variant on its results branch
+        env:
+          VARIANT: ${{ steps.inputs.outputs.variant }}
+        run: |
+          output="$RUNNER_TEMP/robin-result"
+          mkdir -p "$output"
+          while IFS= read -r name; do
+            if [[ -f "kaggle-output/$name" ]]; then cp "kaggle-output/$name" "$output/"; fi
+          done < kaggle/build/results.txt
+          cp kaggle-output/face.json "$output/"
+          branch="face-runs/kaggle-$GITHUB_RUN_NUMBER"
+          if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+            git fetch --depth=1 origin "$branch"
+            git switch -C "$branch" FETCH_HEAD
+          else
+            status=$?
+            if [[ "$status" != 2 ]]; then exit "$status"; fi
+            git switch -c "$branch"
+          fi
+          mkdir -p "$VARIANT"
+          cp "$output"/* "$VARIANT/"
+          git config user.name robin-kaggle-build
+          git config user.email robin-kaggle-build@users.noreply.github.com
+          git add --sparse -f -- "$VARIANT/"
+          if ! git diff --cached --quiet; then
+            git commit -m "Kaggle Robin build $GITHUB_RUN_NUMBER ($VARIANT)"
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+          printf '\n[Variant results](https://github.com/%s/tree/%s/%s)\n' "$GITHUB_REPOSITORY" "$branch" "$VARIANT" >> "$GITHUB_STEP_SUMMARY"
