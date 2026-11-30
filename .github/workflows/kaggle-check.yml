@@ -1,0 +1,27 @@
+name: Kaggle check (temporary)
+on:
+  push:
+    branches: [kaggle-check]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Kaggle connection
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          [ -n "$KAGGLE_API_TOKEN" ] && echo "token secret: present" || echo "token secret: MISSING"
+          [ -n "$KAGGLE_USERNAME" ] && echo "username secret: present" || echo "username secret: missing"
+          [ -z "$KAGGLE_USERNAME" ] && unset KAGGLE_USERNAME
+          pip install -q "kaggle>=1.8" 2>&1 | tail -1
+          kaggle --version
+          kaggle kernels list --mine --page-size 3 && echo "AUTH: OK" || echo "AUTH: FAILED"
+          python3 - <<'PY'
+          try:
+              from kaggle.api.kaggle_api_extended import KaggleApi
+              a = KaggleApi(); a.authenticate()
+              print("kaggle user:", a.get_config_value("username") or getattr(a, "config_values", {}).get("username"))
+          except Exception as e:
+              print("user lookup:", type(e).__name__, str(e)[:200])
+          PY
