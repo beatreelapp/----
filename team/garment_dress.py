@@ -304,7 +304,7 @@ def _split_outline(path):
     return borders, circles
 
 
-def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt', foam=0.0, foam_taper=0.03, open_bottom=False):
+def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress_outline.txt', foam=0.0, foam_taper=0.03, open_bottom=False, tension=None):
     import bmesh, heapq
     from mathutils.bvhtree import BVHTree
     from mathutils.kdtree import KDTree
@@ -429,6 +429,7 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
             mv = ((avg - V) * Nv).sum(1); V[inner] += 0.55 * mv[inner, None] * Nv[inner]
         else: V[inner] = V[inner] * 0.45 + avg[inner] * 0.55
         dd = ((V - Vs) * Nv).sum(1); low = dd < want; V[low] += (want[low] - dd[low])[:, None] * Nv[low]
+    tinfo = _apply_tension(V, S, M, tension, nbr) if tension else None
     ob = _obj_from('Robin | dress bodice', V, F)
     pins = top_edge
     # skin hidden under the bodice only far (> 15 mm) from its open edge: through any gap you see skin, never the inside
@@ -458,7 +459,57 @@ def make_bodice_outline(body, M, lift=0.0042, edge_lift=0.0006, path='refs/dress
     for e in body.data.edges: a, b = e.vertices; nbc[a].append(b); nbc[b].append(a)
     hide = np.array([hide[i] and all(hide[j] for j in nbc[i]) for i in range(len(P))])
     bpy.data.meshes.remove(me)
-    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()), circles=len(circles), foam_mm=round(foam * 1000, 1), max_lift_mm=round(float(want.max()) * 1000, 1))
+    return ob, hide, dict(faces=len(F), top_edge=len(top_edge), pins=len(pins), outline_pts=int(len(Lc)), filled=int(filled.sum()), circles=len(circles), foam_mm=round(foam * 1000, 1), max_lift_mm=round(float(want.max()) * 1000, 1), tension=tinfo)
+
+
+TORSO_CENTER = (0.0, -0.043, 1.1932)      # the dress painter's origin (torso export), metres
+
+
+def _upper_hull(pts):
+    """Front envelope (upper convex hull) of 2D points (x, front): fabric stretched across a body slice."""
+    pts = sorted(map(tuple, pts)); up = []
+    for p in pts:
+        while len(up) >= 2 and (up[-1][0] - up[-2][0]) * (p[1] - up[-2][1]) - (up[-1][1] - up[-2][1]) * (p[0] - up[-2][0]) >= 0: up.pop()
+        up.append(p)
+    return np.array(up)
+
+
+def _apply_tension(V, S, M, path, nbr, fade_mm=25.0):
+    """User's tension arc (30 Nov 2026): under the bust the fabric hangs from the bust along his arc instead of tucking
+    under it, bridges the cleavage, and blends into the body at the sides and above the hem. Only pushes cloth outward."""
+    cx, cy, cz = TORSO_CENTER
+    arc = np.array([[float(v) for v in t.split(',')] for ln in open(path) if not ln.startswith('#') for t in ln.split()])
+    arc = arc[np.argsort(arc[:, 0])]                                      # (painter y up, painter z front), mm
+    toP = lambda A: np.c_[(A[:, 0] - cx) * 1000, (A[:, 2] - cz) * 1000, -(A[:, 1] - cy) * 1000]
+    Vp, Sp = toP(V), toP(S); ap = toP(np.array([M['apex']]))[0]; ax_ = abs(ap[0]); ay = ap[1]
+    bot = (M['waist_z'] - 0.002 - cz) * 1000
+    def hull_at(y):
+        sl = Sp[np.abs(Sp[:, 1] - y) < 2.5]
+        sl = sl[sl[:, 2] > np.percentile(sl[:, 2], 40)] if len(sl) > 8 else sl
+        H = _upper_hull(sl[:, [0, 2]]) if len(sl) > 2 else None
+        return (lambda x: np.interp(x, H[:, 0], H[:, 1], left=-1e9, right=-1e9)) if H is not None and len(H) > 1 else (lambda x: np.full_like(np.asarray(x, float), -1e9))
+    Hb = hull_at(ay); drop = lambda x: float(Hb(np.array([ax_]))[0]) - Hb(x)
+    # the arc, extended below its end with its last slope (it meets the body there)
+    k = (arc[5, 1] - arc[0, 1]) / (arc[5, 0] - arc[0, 0])
+    Fz = lambda y: np.where(y >= arc[0, 0], np.interp(y, arc[:, 0], arc[:, 1]), arc[0, 1] + (y - arc[0, 0]) * k)
+    sel = np.nonzero((Vp[:, 1] < ay) & (Vp[:, 1] > bot) & (Vp[:, 2] > 0) & (np.abs(Vp[:, 0]) < ax_ + 90))[0]
+    hulls = {}; moved = 0; gmax = 0.0
+    for i in sel:
+        yb = int(round(Vp[i, 1] / 3.0))
+        if yb not in hulls: hulls[yb] = hull_at(yb * 3.0)
+        x, y, z = Vp[i]
+        T = float(Fz(np.array(y))) - float(drop(np.array([x]))[0])
+        fade = np.clip((y - bot) / fade_mm, 0, 1); fade = fade * fade * (3 - 2 * fade)
+        hz = float(hulls[yb](np.array([x]))[0])
+        dcol = abs(abs(x) - ax_); w = np.clip((75.0 - dcol) / 30.0, 0, 1); w = w * w * (3 - 2 * w)   # under each cup only (no shelf)
+        T = hz + max(0.0, T - hz) * fade * w if hz > -1e8 else z
+        r = 6.0; h = np.clip(0.5 + 0.5 * (T - z) / r, 0, 1); zn = T * h + z * (1 - h) + r * h * (1 - h)   # smooth max (no crease)
+        if zn > z + 0.2: gmax = max(gmax, zn - z); Vp[i, 2] = zn; moved += 1
+    for it in range(8):                                                   # soften the edge of the moved zone
+        avg = np.array([Vp[n].mean(0) if len(n) else Vp[q] for q, n in enumerate(nbr)])
+        nz = Vp[:, 2] * 0.5 + avg[:, 2] * 0.5; Vp[sel, 2] = np.maximum(Vp[sel, 2], nz[sel])
+    V[:, 1] = cy - Vp[:, 2] / 1000.0
+    return dict(moved=int(moved), max_out_mm=round(gmax, 1))
 
 
 def build_v2(body, rig):
@@ -721,6 +772,7 @@ def build_v7(body, rig):
 # ---------------- v8 (user, 30 Nov 2026): cherry print (his ChatGPT cherry, refs/cherry_tile.png: 9 x 12 cm half-drop tile,
 # cherries 1.2 cm, upright) on cream cotton. The print lives in a UV map made at rest, so it sticks to the fabric ----------------
 TILE_W, TILE_H = 0.09, 0.12
+TENSION = None          # path of the user's tension arc (dress=9 sets refs/dress_tension_v1.txt)
 
 
 def cyl_uv(ob, xc, yc, nth=96, dz=0.01):
@@ -814,7 +866,7 @@ def cherry_material():
 
 def build_v8(body, rig):
     M = measure(body, rig); drop = float(SKIRT_DROP) or 0.08
-    bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=True)
+    bod, hide, bi = make_bodice_outline(body, M, foam=0.006, open_bottom=True, tension=TENSION)
     P = M['P']; limbs = np.array([d.startswith(('upperarm', 'lowerarm', 'wrist', 'finger', 'metacarpal')) for d in M['dom']])
     yc = float(np.median(P[M['skin'] & ~limbs & (np.abs(P[:, 2] - M['waist_z']) < 0.01), 1]))
     cyl_uv(bod, M['xc'], yc); bi['uv_islands'] = relax_uv(bod, M['xc'], yc)
