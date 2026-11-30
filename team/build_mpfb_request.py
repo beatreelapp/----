@@ -1476,7 +1476,7 @@ if brow_look.get('dress',0)>0:                    # Robin's summer dress (separa
     if brow_look['dress']==3: os.environ['ROBIN_DRESS_NOMASK']='1'
     garment_dress.SKIRT_DROP=brow_look.get('skirt-drop',0)/100.0     # cm -> m
     if brow_look['dress']>=9: garment_dress.TENSION='refs/dress_tension_v1.txt'   # dress=9: v8 + the user's tension arc under the bust      # check: dress without the skin mask
-    try: dress_objs,dress_info=(garment_dress.build_v8 if brow_look['dress']>=8 else garment_dress.build_v7 if brow_look['dress']>=7 else garment_dress.build_v6 if brow_look['dress']>=6 else garment_dress.build_v5 if brow_look['dress']>=5 else garment_dress.build_v3 if brow_look['dress']>=4 else garment_dress.build_v2 if brow_look['dress']>=2 else garment_dress.build)(body,rig); print('ROBIN: dress',dress_info)
+    try: dress_objs,dress_info=(garment_dress.build_v10 if brow_look['dress']>=10 else garment_dress.build_v8 if brow_look['dress']>=8 else garment_dress.build_v7 if brow_look['dress']>=7 else garment_dress.build_v6 if brow_look['dress']>=6 else garment_dress.build_v5 if brow_look['dress']>=5 else garment_dress.build_v3 if brow_look['dress']>=4 else garment_dress.build_v2 if brow_look['dress']>=2 else garment_dress.build)(body,rig); print('ROBIN: dress',dress_info)
     except Exception:
         import traceback
         for ln in traceback.format_exc().splitlines(): print('ROBIN: dress error |',ln)
@@ -1675,8 +1675,9 @@ if hair_obj or dress_objs:
         cam.location=center+Vector(dv)*4; cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
         scene.render.filepath=str(out/(nm+'.png')); bpy.ops.render.render(write_still=True)
 if dress_objs:                                    # closer dress views: from the knees to the chin
-    zc=(dress_info['crotch_z']-0.30+dress_info['apex_z']+0.22)/2; dc=Vector((center.x,center.y,zc))
-    cam.data.ortho_scale=(dress_info['apex_z']+0.22-(dress_info['crotch_z']-0.30))*1.05
+    vt,vb=(0.30,0.40) if dress_info.get('version')==10 else (0.22,0.30)      # the base dress goes from the neck to the knees
+    zc=(dress_info['crotch_z']-vb+dress_info['apex_z']+vt)/2; dc=Vector((center.x,center.y,zc))
+    cam.data.ortho_scale=(dress_info['apex_z']+vt-(dress_info['crotch_z']-vb))*1.05
     scene.render.resolution_x=700; scene.render.resolution_y=800
     for nm,dv in (('dress_front',(0,-1,0)),('dress_34',(0.7071,-0.7071,0)),('dress_side',(1,0,0)),('dress_back',(0,1,0))):
         cam.location=dc+Vector(dv)*4; cam.rotation_euler=(dc-cam.location).to_track_quat('-Z','Y').to_euler()
