@@ -1,6 +1,9 @@
 name: Robin - Kaggle build
 
 on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
   workflow_dispatch:
     inputs:
       variants:
@@ -12,11 +15,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: kaggle-robin-build
+  group: ${{ github.event_name == 'pull_request' && 'kaggle-robin-inspect' || 'kaggle-robin-build' }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 85
     steps:
@@ -123,3 +127,21 @@ jobs:
           fi
           git push origin "HEAD:refs/heads/$branch"
           printf '\n[Variant results](https://github.com/%s/tree/%s/%s)\n' "$GITHUB_REPOSITORY" "$branch" "$VARIANT" >> "$GITHUB_STEP_SUMMARY"
+
+  inspect:
+    if: github.event_name == 'pull_request' && github.head_ref == 'kaggle-robin-build' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'kaggle>=2.2.5,<3' six
+      - name: Read validation kernel status
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          kaggle datasets status sahnouneothmane/robin-build-46476257785-1 || true
+          kaggle kernels status sahnouneothmane/robin-kaggle-build
+          timeout 15s kaggle kernels logs sahnouneothmane/robin-kaggle-build 2>&1 | grep -E 'ROBIN: (Cycles|downloads and extraction|build excluding renders|renders \(|Blender build and renders)|Error|Traceback' | tail -25 || true
