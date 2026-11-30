@@ -24,6 +24,5 @@ jobs:
           {"id": "sahnouneothmane/robin-gpu-check", "title": "robin-gpu-check", "code_file": "run.py", "language": "python",
            "kernel_type": "script", "is_private": true, "enable_gpu": true, "enable_internet": true}
           J
-          kaggle kernels push -p . || exit 0
-          for i in $(seq 1 36); do s=$(kaggle kernels status sahnouneothmane/robin-gpu-check 2>&1); echo "$s"; echo "$s" | grep -qiE "complete|error|cancel" && break; sleep 15; done
+          for i in $(seq 1 2); do s=$(kaggle kernels status sahnouneothmane/robin-gpu-check 2>&1); echo "$s"; echo "$s" | grep -qiE "complete|error|cancel" && break; sleep 15; done
           kaggle kernels output sahnouneothmane/robin-gpu-check -p out >/dev/null 2>&1; cat out/*.log 2>/dev/null | python3 -c "import sys,json;[print(x.get('data','').rstrip()) for x in json.load(sys.stdin)]" 2>/dev/null || cat out/* 2>/dev/null | head -40
