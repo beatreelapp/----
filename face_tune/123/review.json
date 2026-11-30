@@ -1,0 +1,27 @@
+{
+  "closest": "E",
+  "differences": [
+    "عرض عظام الخد بحاجة لضبط خفيف",
+    "ارتفاع الأنف يحتاج تعديل بسيط",
+    "بروز الذقن يتطلب محاذاة أوقل"
+  ],
+  "explanation": "تم تقييم الشكل العام للوجه مقارنة بالمرجع، مع التركيز على ملامح الوجنتين والأنف والذقن للحفاظ على المظهر الأنثوي النحيف.",
+  "values": {
+    "cheek-bones": 0.15,
+    "nose-scale-vert": 0.1,
+    "chin-prominent": -0.12
+  },
+  "reasons": {
+    "cheek-bones": "لتحقيق محاذاة أفضل لعظام الخد مع المرجع",
+    "nose-scale-vert": "لضبط الطول العمودي للأنف بشكل طفيف",
+    "chin-prominent": "لتعديل بروز الذقن ليتطابق مع الملف الشخصي"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "cheek-bones": 0.15,
+    "nose-scale-vert": 0.1,
+    "chin-prominent": -0.12
+  },
+  "values_rejected": {}
+}
