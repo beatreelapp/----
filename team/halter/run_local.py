@@ -1,8 +1,17 @@
 # local try-on: open Robin (robin_base.blend), cut the halter dress, let it fall as real cloth, render quick views
-import sys, math, time, numpy as np; sys.path.insert(0,'/home/claude/halter'); sys.path.insert(0,'/home/claude/----/team')
+import os
+from pathlib import Path
+import sys, time, numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 import bpy, halter, garment_dress as g
+from apex_finish import check_apex_coverage, flatten_apex_circles
 from mathutils import Vector
-bpy.ops.wm.open_mainfile(filepath='/tmp/b125/face_tune/125/E/robin_base.blend')
+base = os.environ.get('ROBIN_BASE_BLEND', '/tmp/b125/face_tune/125/E/robin_base.blend')
+output = Path(os.environ.get('ROBIN_HALTER_OUTPUT', '/tmp')).resolve()
+output.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.open_mainfile(filepath=base)
 body=bpy.data.objects['Human']; rig=bpy.data.objects['Human.rig']
 for o in bpy.data.objects:
     if o.type=='MESH' and o is not body: o.hide_render=True
@@ -11,18 +20,8 @@ arms=np.array([d.startswith(('upperarm','lowerarm','wrist','finger','metacarpal'
 core=M['skin']&~arms
 neck=rig.pose.bones.get('neck01'); neck_z=float((rig.matrix_world@neck.head).z)+0.02
 center=(0.0,-0.09504,0.79554)
-import json
 import fillfield as _ff
-_FP,_Ff,_Fkd=_ff.load('/home/claude/dresspaint/body.json','/home/claude/handoff/fabric_runs.txt')
-from scipy.spatial import cKDTree
-_bj=json.load(open('/home/claude/dresspaint/body.json')); _q=np.array(_bj['pos']); _pp=np.c_[_q[:,0],_q[:,2],-_q[:,1]]
-_on=np.zeros(len(_pp),bool)
-for _r in open('/home/claude/handoff/fabric_runs.txt').read().strip().split(','):
-    _a,_b=map(int,_r.split('-')); _on[_a:_b+1]=True
-_kd=cKDTree(_pp)
-def fill_keep(Vw):
-    pp=np.c_[Vw[:,0]*1000,(Vw[:,2]-center[2])*1000,-(Vw[:,1]-center[1])*1000]
-    _,i=_kd.query(pp,k=3); return _on[i].sum(1)>=2
+_FP,_Ff,_Fkd=_ff.load(HERE.parents[1] / 'tools/dresspaint/body.json', HERE / 'fabric_runs.txt')
 V,F,info=halter.build(P,core,center,apex=np.array(M['apex']),neck_z=neck_z+0.02,hem_z=0.25,ease=0.002,drape_to=0.7955+0.232,field=lambda Vw: _ff.sample(Vw,center,_FP,_Ff,_Fkd))
 V,ne=halter.smooth_edges(V,F); info['edge_verts']=ne
 me=bpy.data.meshes.new('Robin | halter dress'); me.from_pydata([tuple(p) for p in V],[],[tuple(f) for f in F]); me.update()
@@ -81,8 +80,8 @@ _w=np.zeros(len(_PS))
 for sx in (1,-1):
     a_=_ap.copy(); a_[0]=abs(a_[0])*sx; dd=np.linalg.norm(PP-a_,axis=1); _w=np.maximum(_w,np.where(dd<0.04,halter.smooth01((0.04-dd)/0.02),0))
 _D=_P0-_PS; _core=_w>0.85
-if np.einsum('ij,ij->i',_N[_core],_D[_core]).mean()<0: _N=-_N        # normals point out of her body
-_h=np.einsum('ij,ij->i',_D,_N); _lift=float(np.max(np.where(_core,_h,0)))+0.0015
+if np.einsum('ij,ij->i',_N[_core],_D[_core]).mean()<0: _N=-_N
+_lift=0.0035  # 3.5 mm on the collision cup; final fabric coverage is set after the bake.
 for v in _pm2.vertices:
     if _w[v.index]>0: v.co=Vector(_PS[v.index]+_N[v.index]*_lift*float(_w[v.index]))
 _pm2.update(); info_cup=round(_lift*1000,1)
@@ -118,6 +117,7 @@ for f in range(1,FR+1): sc.frame_set(f)
 info['sim_s']=round(time.time()-t0,1)
 dg=bpy.context.evaluated_depsgraph_get(); ev=ob.evaluated_get(dg); nm=bpy.data.meshes.new_from_object(ev)
 ob.modifiers.remove(cl); old=ob.data; ob.data=nm; bpy.data.meshes.remove(old); proxy.modifiers.remove(col)
+info['apex_circles'] = flatten_apex_circles(ob, body, M)
 import bmesh
 bm=bmesh.new(); bm.from_mesh(ob.data); cut=[v for v in bm.verts if v.co.z<0.296]
 bmesh.ops.delete(bm,geom=cut,context='VERTS'); bm.to_mesh(ob.data); bm.free(); info['hem_cut']=len(cut)
@@ -125,8 +125,9 @@ Q=np.array([v.co[:] for v in ob.data.vertices]); info['lowest_z']=round(float(Q[
 for p in ob.data.polygons: p.use_smooth=True
 so=ob.modifiers.new('t','SOLIDIFY'); so.thickness=0.0012; so.offset=1.0; ss=ob.modifiers.new('s','SUBSURF'); ss.levels=1; ss.render_levels=1
 ob.data.materials.append(g.heather_material())
-info['cup_lift_mm']=info_cup; print('INFO',info)
-bpy.ops.wm.save_as_mainfile(filepath='/tmp/halter_try.blend',compress=True)
+info['apex_clearance_mm'] = check_apex_coverage(ob, body, M)
+info['cup_lift_mm']=info_cup; print('INFO',info,flush=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(output / 'halter_try.blend'),compress=True)
 for o in [o for o in bpy.data.objects if o.type=='LIGHT']: bpy.data.objects.remove(o)
 for nm_,rot,en in (('key',(0.9,0,0.5),3.5),('fill',(1.1,0,-0.9),1.5),('rim',(1.2,0,3.0),2.5)):
     L=bpy.data.objects.new(nm_,bpy.data.lights.new(nm_,'SUN')); L.data.energy=en; L.rotation_euler=rot; sc.collection.objects.link(L)
@@ -141,4 +142,4 @@ sc.camera=cam; cam.data.type='ORTHO'; cam.data.ortho_scale=1.25
 ce=Vector((0,-0.07,0.90))
 for nm_,d in (('f',(0,-1,0)),('q',(0.7071,-0.7071,0)),('s',(1,0,0)),('b',(0,1,0))):
     cam.location=ce+Vector(d)*3; cam.rotation_euler=(ce-cam.location).to_track_quat('-Z','Y').to_euler()
-    sc.render.filepath=f'/tmp/hl_{nm_}.png'; bpy.ops.render.render(write_still=True)
+    sc.render.filepath=str(output / f'hl_{nm_}.png'); bpy.ops.render.render(write_still=True)
