@@ -65,6 +65,8 @@ jobs:
       - name: Run the studio Blender worker
         shell: bash
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
           work=$(mktemp -d)
           base=https://download.blender.org/release/Blender4.3
           curl --retry 3 -fsSL "$base/blender-4.3.2-linux-x64.tar.xz" -o "$work/blender.tar.xz"
