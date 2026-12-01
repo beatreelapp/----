@@ -1,4 +1,4 @@
-name: Stage Robin halter asset
+name: Stage Robin’s straight halter edges
 on:
   push:
     branches: [robin/stage-halter-reference]
@@ -8,10 +8,10 @@ permissions:
 jobs:
   stage:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Fit and stage the reviewed dress
+      - name: Trim and render the halter
         shell: bash
         run: |
           set -euo pipefail
@@ -19,15 +19,51 @@ jobs:
           tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
           git fetch --depth=1 origin refs/heads/dress-files
           git worktree add --detach "$RUNNER_TEMP/robin-asset" FETCH_HEAD
-          git fetch --depth=1 origin 9933c88814079ee21eb365455e36f67e4fe08f36
-          git show 9933c88814079ee21eb365455e36f67e4fe08f36:team/halter/fit_halter_reference.py > "$RUNNER_TEMP/fit_halter_reference.py"
-          git show 9933c88814079ee21eb365455e36f67e4fe08f36:team/halter/fit_armholes.py > "$RUNNER_TEMP/fit_armholes.py"
+          git fetch --depth=1 origin b0ea151e14b67eac800b04dd3d85c74b93219a8c
+          git show b0ea151e14b67eac800b04dd3d85c74b93219a8c:team/halter/straight_halter_edges.py > "$RUNNER_TEMP/straight_halter_edges.py"
           asset="$RUNNER_TEMP/robin-asset/robin_full_with_dress.blend"
-          test "$(git hash-object "$asset")" = 62becc2ddc31956889d70ec68ecb5028c861d679
+          test "$(git hash-object "$asset")" = c0571ae76df94a8a44c3ecccaf05c0568c5047b5
           blender="$RUNNER_TEMP/blender-4.3.2-linux-x64/blender"
-          "$blender" -b "$asset" -t 4 --python-exit-code 1 --python "$RUNNER_TEMP/fit_armholes.py" -- "$RUNNER_TEMP/robin_full_with_dress.blend"
-          test -s "$RUNNER_TEMP/robin_full_with_dress.blend"
+          out="$RUNNER_TEMP/robin-review"
+          script="$RUNNER_TEMP/straight_halter_edges.py"
+          mkdir "$out"
+          "$blender" -b "$asset" -t 4 --python-exit-code 1 --python "$script" -- trim "$RUNNER_TEMP/robin_full_with_dress.blend"
+          "$blender" -b "$asset" -t 4 --python-exit-code 1 --python "$script" -- before "$out"
+          "$blender" -b "$RUNNER_TEMP/robin_full_with_dress.blend" -t 4 --python-exit-code 1 --python "$script" -- after "$out"
+          python3 -m pip install --quiet Pillow
+          python3 - "$out" <<'PY'
+          import sys
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont, features
+
+          out = Path(sys.argv[1])
+          page = Image.new("RGB", (1530, 1150), "#efede9")
+          draw = ImageDraw.Draw(page)
+          font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 23)
+          use_arabic = features.check_feature("raqm")
+          for keys, arabic, english, widths, top in [
+              (["front", "quarter", "side", "back"], ["أمام", "ثلاثة أرباع", "جانب", "خلف"],
+               ["Front", "Three-quarter", "Side", "Back"], 370, 10),
+              (["before", "after", "angled"], ["أمام قبل القصّ", "أمام بعد القصّ", "ثلاثة أرباع بعد القصّ"],
+               ["Front before", "Front after", "Three-quarter after"], 490, 615),
+          ]:
+              start = (page.width - len(keys) * widths - (len(keys) - 1) * 10) // 2
+              for i, key in enumerate(keys):
+                  label = (arabic if use_arabic else english)[i]
+                  left = start + i * (widths + 10)
+                  draw.text((left + widths // 2, top + 20), label, font=font, anchor="mm", fill="#222222")
+                  image = Image.open(out / (key + ".png")).convert("RGB")
+                  image.thumbnail((widths, 550), Image.Resampling.LANCZOS)
+                  page.paste(image, (left + (widths - image.width) // 2, top + 42))
+          page.save(out / "Robin_Straight_Halter_Review.jpg", quality=91, optimize=True)
+          PY
           mv "$RUNNER_TEMP/robin_full_with_dress.blend" "$asset"
+          git -C "$RUNNER_TEMP/robin-asset" config user.name 'github-actions[bot]'
+          git -C "$RUNNER_TEMP/robin-asset" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C "$RUNNER_TEMP/robin-asset" add robin_full_with_dress.blend
-          git -C "$RUNNER_TEMP/robin-asset" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Fair Robin’s outer halter edges'
-          git -C "$RUNNER_TEMP/robin-asset" push origin HEAD:refs/heads/robin/faired-armhole-asset
+          git -C "$RUNNER_TEMP/robin-asset" commit -m 'Cut Robin’s halter edges in a straight line'
+          git -C "$RUNNER_TEMP/robin-asset" push origin HEAD:refs/heads/robin/straight-halter-asset
+          cp "$out/Robin_Straight_Halter_Review.jpg" "$RUNNER_TEMP/robin-asset/"
+          git -C "$RUNNER_TEMP/robin-asset" add Robin_Straight_Halter_Review.jpg
+          git -C "$RUNNER_TEMP/robin-asset" commit -m 'Show the straight-cut halter from four angles'
+          git -C "$RUNNER_TEMP/robin-asset" push origin HEAD:refs/heads/robin/straight-halter-preview
