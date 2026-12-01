@@ -21,7 +21,7 @@ def load(body_json, runs_txt):
     # smooth the field along the skin: the zig-zag of the coarse mesh averages out to his smooth line
     A=coo_matrix((np.ones(2*len(E)),(np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]])),shape=(n,n)).tocsr()
     deg=np.asarray(A.sum(1)).ravel(); W=diags(1/deg)@A
-    for _ in range(12): f=0.5*f+0.5*(W@f)
+    for _ in range(5): f=0.5*f+0.5*(W@f)
     return P, f, cKDTree(P)
 def sample(Vw, center, P, f, kd, k=6):
     pp=np.c_[Vw[:,0]*1000,(Vw[:,2]-center[2])*1000,-(Vw[:,1]-center[1])*1000]

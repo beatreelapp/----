@@ -58,3 +58,15 @@ Robin with hair comes from the GitHub Actions build (face-tune.yml, variants lik
 - Never put secrets in the repo.
 - Keep it non-explicit (nipples always covered).
 - Meeting rule: he draws and explains; you say what you understood; apply only after he says "تمام" or "أبدا".
+
+## Update 13:58: first try of the skin bodice (refs/dress_halter_skin_try1.png), NOT good yet
+run_local.py now:
+- deletes the tube above SEAM = 240 mm;
+- adds a bodice clipped from the `Human` skin (skinpiece.py, exact clip on the field);
+- sews the bodice to the skirt with cloth sewing springs.
+
+Problems seen:
+1. **The bodice is too coarse (768 verts).** The Human mesh is low-poly on the torso. Subdivide the skin triangles 2-3 times BEFORE clipping, or use `Human.high-poly`.
+2. **The upper strap and the neck band are missing.** The bodice ends around y 480 mm, so it is not held by the neck pins (yp > 545) and it falls. Check the field sample above 480 (the fabric area includes the strap up to the neck), and pin the band.
+3. **There is a gap between the bodice and the skirt.** The sewing springs did not close it. Weld instead: clip the skirt top at exactly the same SEAM and merge by distance, or bridge the two boundary loops.
+The skirt part (tube below 240 mm) is good. Keep it.
