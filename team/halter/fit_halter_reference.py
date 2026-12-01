@@ -102,6 +102,8 @@ def fit_dress(dress, body):
     edges, loops = topology(mesh)
     target = coords.copy()
     fixed = np.zeros(len(coords), bool)
+    neckline = np.zeros(len(coords), bool)
+    armhole = np.zeros(len(coords), bool)
     for loop in loops:
         points = coords[loop]
         if points[:, 2].max() < 1.3:
@@ -116,10 +118,12 @@ def fit_dress(dress, body):
             if len(start) != 1:
                 raise ValueError("Couldn't isolate a continuous front neckline")
             ordered = np.roll(loop, -int(start[0]))[:front.sum()]
+            neckline[ordered] = True
             shape = rounded_neckline(coords[ordered])
             target[ordered, 0] = shape[:, 0]
             target[ordered, 2] = shape[:, 2]
         else:
+            armhole[loop] = True
             # Give the outer shoulders one broad transition into the armhole.
             shoulder = ease((points[:, 2] - 1.231) / .064)
             shoulder *= ease((-.005 - points[:, 1]) / .067)
@@ -137,6 +141,20 @@ def fit_dress(dress, body):
     def average(values):
         return np.stack([np.bincount(src, weights=column[dst], minlength=len(coords)) / degree
                          for column in values.T], axis=1)
+
+    # Keep the armhole close to the side of the torso, with a soft transition
+    # onto the strap. Excluding the underside of the arm avoids false hits.
+    for index in np.flatnonzero(armhole & (np.abs(coords[:, 0]) > .107)):
+        x, y, z = target[index]
+        weight = ease((z - 1.05) / .062) * ease((1.267 - z) / .074)
+        if weight == 0:
+            continue
+        location, normal, _, distance = body_tree.find_nearest(body_space @ Vector((x, y, z)))
+        if location is None or distance > .045:
+            continue
+        surface = body.matrix_world @ location
+        outward = (normal_matrix @ normal).normalized()
+        target[index] += weight * (np.array(surface + .0045 * outward) - target[index])
 
     # Propagate the redesigned borders through their neighboring surface.
     movement = target - coords
@@ -168,7 +186,7 @@ def fit_dress(dress, body):
 
     limits = np.full(len(coords), np.inf)
     depth = fitted.copy()
-    front_border = fixed & (coords[:, 1] < -.025) & (coords[:, 2] > 1.17)
+    front_border = neckline
     for index in np.flatnonzero((chest > .03) | front_border):
         x, y, z = fitted[index]
         surface = front_skin(x, z)
@@ -197,7 +215,7 @@ def fit_dress(dress, body):
         depth[finite, 1] = np.minimum(depth[finite, 1], limits[finite])
         depth[front_border, 1] = target_depth[front_border]
     fitted[:, 1] = depth[:, 1]
-    near_body = (coords[:, 2] > 1.245) | (chest > .15)
+    near_body = (coords[:, 2] > 1.245) | (chest > .07) | (armhole & (coords[:, 2] > 1.065))
     for index in np.flatnonzero(near_body & ~finite):
         point = Vector(fitted[index])
         location, normal, _, distance = body_tree.find_nearest(body_space @ point)
