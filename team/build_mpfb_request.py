@@ -72,7 +72,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export','glb','skirt-drop','save-base')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export','glb','skirt-drop','save-base','save-full')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 # Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
 # chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
@@ -1782,3 +1782,15 @@ if brow_look.get('head-export',0)>0:
         print('ROBIN: head export',len(used),'verts',len(tris),'tris')
     except Exception as exc: print('ROBIN: head export failed',repr(exc))
 (out/'metrics.json').write_text(json.dumps({'requested_controls':plan,'mpfb_gender':macro['gender'],'visible_body_bounds_cm':[round(v*100,2) for v in hi-lo],'bones':len(rig.data.bones),'mesh':body.name,'face':face_plan,'face_ratios':ratios,'head_fit':head_fit_info,'brows':brow_info,'lashes':{k:v for k,v in lash_info.items() if k not in ('_roots','_meta')},'lid_margin':lid_info,'blink':blink_info,'hair':hair_info,'neck':neck_info,'dress':dress_info},indent=2))
+
+if brow_look['save-full']>0:
+    rest()
+    cam.location=center+Vector((0,-4,0))
+    cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler()
+    scene.render.resolution_x=540
+    scene.render.resolution_y=800
+    scene.render.filepath='//'
+    bpy.ops.file.pack_all()
+    full_path=out/'robin_full.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=str(full_path),compress=True,copy=True)
+    print('ROBIN: full saved',round(full_path.stat().st_size/1e6,1),'MB')
