@@ -72,7 +72,7 @@ skin_look={k:float(face_plan.pop(k,0) or 0) for k in ('skin-tone','skin-gloss','
 if any(not 0<=v<=1 for v in skin_look.values()): raise ValueError('skin controls must be 0..1')
 chin_fit_strength=float(face_plan.pop('chin-fit',0) or 0)
 # Brows (28 Nov 2026): brows 0..1 = hair density (0 = none); brow-shade -1..1 = lighter/darker than #98604F.
-brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export','glb','skirt-drop')}
+brow_look={k:float(face_plan.pop(k,0) or 0) for k in ('brows','brow-shade','lashes','lash-guide','lid-thick','blink-search','lash-fix','eyeliner','blink-shape','hair','hair-len','hair-guide','hair-long','hair-melanin','hair-red','brow-red','hair-pack','hairline-cm','hair-style','head-export','dress','torso-export','glb','skirt-drop','save-base')}
 if not (0<=head_fit_strength<=1 and 0<=chin_fit_strength<=1): raise ValueError('head-fit and chin-fit must be 0..1')
 # Neck lock: chin/jaw targets also move the top of the neck (that broke the neck once). With neck-lock=1 every
 # chin-* target is faded out under the chin (base-mesh height, 100% above the chin bottom, 0% 3.5 cm lower).
@@ -1467,6 +1467,14 @@ if brow_look['hair-guide']>0:
 if brow_look['hair-style']>0:
     hair_obj,hair_info=make_style_hair(style=int(brow_look['hair-style'])); print('ROBIN: style hair',hair_info)
 dress_objs,dress_info=[],{}
+if brow_look.get('save-base',0)>0:                # Robin ready (body, rig, eyes, brows, lashes), saved once: clothes are tried on it quickly elsewhere
+    try:
+        bpy.ops.file.make_paths_relative()
+        _bp=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve()/'robin_base.blend'
+        bpy.ops.wm.save_as_mainfile(filepath=str(_bp),compress=True,copy=True)
+        print('ROBIN: base saved',round(os.path.getsize(str(_bp))/1e6,1),'MB')
+        if os.path.getsize(str(_bp))>95e6: _bp.unlink(); print('ROBIN: base too big for git, removed')
+    except Exception as e: print('ROBIN: base save error |',e)
 if brow_look.get('torso-export',0)>0:             # torso for the user's dress-outline painter (before any dress mask)
     sys.path.insert(0,str(pathlib.Path('team').resolve())); import garment_dress
     _o=pathlib.Path(os.environ.get('ROBIN_OUT','build/robin-start')).resolve(); _o.mkdir(parents=True,exist_ok=True)
