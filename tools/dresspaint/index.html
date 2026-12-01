@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>رسام الفستان</title>
+<style>
+/* VOICE: a quiet workbench; Robin is the whole page
+   IDEA: a tailor's chalk on a dress form: blue chalk on the skin, orange chalk in the air where the fabric stands off
+   COLOUR and TYPE: warm grey ground, skin body, blue and orange chalk; system Arabic sans
+   LAYOUT: canvas fills the screen, two rows of tools at the bottom, status line on top */
+:root{color-scheme:light dark;--bg:light-dark(#d9d6d2,#1d1b1a);--ink:light-dark(#1b1918,#f1ece8);--bar:light-dark(#f4f1ee,#2a2725);--on:#1f5fd1;--line:light-dark(#c9c4bf,#3c3835)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#top{position:fixed;top:0;left:0;right:0;padding:8px 10px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#msg{background:var(--bar);border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:auto;max-width:60%}
+#msg.warn{background:#b3261e;color:#fff}
+#views{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:flex-end}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--bar);border-top:1px solid var(--line);padding:8px;display:grid;gap:6px}
+.row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-size:15px;min-height:44px;min-width:44px;padding:0 11px;border-radius:10px;border:1px solid var(--line);background:light-dark(#fff,#34302d);color:var(--ink)}
+button.on{background:var(--on);border-color:var(--on);color:#fff}
+#t-air.on{background:#d9822b;border-color:#d9822b}
+#t-del.on{background:#7a5cc7;border-color:#7a5cc7}
+#t-fill.on{background:#5f6368;border-color:#5f6368}
+#t-line.on{background:#1f5fd1;border-color:#1f5fd1}
+#clean{background:#b8860b;border-color:#b8860b;color:#fff}
+#save{background:#2f5d3a;border-color:#2f5d3a;color:#fff}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:17px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">جاري تحميل جسم روبن…</div>
+<div id="top"><div id="msg">اختر قلما وارسم</div>
+<div id="views"><button data-v="front">أمام</button><button data-v="side">جانب</button><button data-v="back">خلف</button></div></div>
+<div id="bar">
+ <div class="row">
+  <button id="t-rot" data-t="rot">تدوير ✋</button>
+  <button id="t-pen" data-t="pen">قلم الجسم</button>
+  <button id="t-air" data-t="air">قلم البعد 📏</button>
+  <button id="t-del" data-t="del">ممحاة</button>
+  <button id="t-line" data-t="line">خط مستقيم ━</button>
+  <button id="t-fill" data-t="fill">ملء الفستان 🪣</button>
+ </div>
+ <div class="row">
+  <button id="sym" class="on">تماثل</button>
+  <button id="undo">تراجع ↶</button>
+  <button id="clean">ملء تلقائي ✨</button>
+  <button id="clear">مسح الكل</button>
+  <button id="save">حفظ</button>
+ </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const msg=document.getElementById('msg'),loadEl=document.getElementById('load'),cv=document.getElementById('c');
+const say=(t,w)=>{msg.textContent=t;msg.classList.toggle('warn',!!w)};
+let R,S,C,mesh,geo,P,nV=0,center=[0,0,0];
+let tool='rot',sym=true,strokes=[],cur=null,hist=[];
+let yaw=0,pitch=0.1,dist=2600,target=new THREE.Vector3();
+let lines=null,grid=null,seeds=[],fillMesh=null,nbS=null,nbI=null,nbL=null,label=null;
+const TIPS={rot:'إصبع واحد للتدوير، إصبعان للتقريب والتحريك',pen:'قلم الجسم: ارسم على جلدها مباشرة',air:'قلم البعد: المس الجسم حيث يبتعد القماش، واسحب إصبعك بعيدا عنه',del:'الممحاة: امسح بإصبعك فوق أي خط',line:'خط مستقيم: المس البداية واسحب إلى النهاية. لتعديله: المس طرفه واسحبه',fill:'ملء: المس داخل منطقة مغلقة بخطوطك فتصير قماشا. المس القماش مرة أخرى لإزالته'};
+function setTool(t){tool=t;for(const b of document.querySelectorAll('[data-t]'))b.classList.toggle('on',b.dataset.t===t);say(TIPS[t])}
+
+async function boot(){
+ let j;try{j=await (await fetch('body.json')).json()}catch(e){loadEl.textContent='تعذّر تحميل الجسم';return}
+ center=j.center_m;nV=j.pos.length;P=new Float32Array(nV*3);
+ for(let i=0;i<nV;i++){const q=j.pos[i];P[i*3]=q[0];P[i*3+1]=q[2];P[i*3+2]=-q[1];}
+ R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ R.setClearColor(matchMedia('(prefers-color-scheme: dark)').matches?0x1d1b1a:0xd9d6d2);
+ S=new THREE.Scene();C=new THREE.PerspectiveCamera(30,1,10,20000);
+ S.add(new THREE.HemisphereLight(0xffffff,0x553322,0.75));const d1=new THREE.DirectionalLight(0xffffff,0.7);d1.position.set(-400,600,800);S.add(d1);
+ const d2=new THREE.DirectionalLight(0xffffff,0.35);d2.position.set(600,200,-600);S.add(d2);
+ geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(P,3));
+ const idx=new Uint32Array(j.tri.length*3);for(let i=0;i<j.tri.length;i++){idx[i*3]=j.tri[i][0];idx[i*3+1]=j.tri[i][1];idx[i*3+2]=j.tri[i][2];}
+ geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeVertexNormals();
+ mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0xeec2a8,side:THREE.DoubleSide}));S.add(mesh);
+ // spatial grid for "distance to the skin" (20 mm cells)
+ grid=new Map();for(let i=0;i<nV;i++){const k=cell(P[i*3],P[i*3+1],P[i*3+2]);let a=grid.get(k);if(!a)grid.set(k,a=[]);a.push(i)}
+ buildNb(j.tri);
+ target.set(0,250,0);
+ await loadSaved();
+ if(!window.__had&&!strokes.some(s=>s.c)){try{const ml=await (await fetch('mylines.json')).json();snap();strokes=ml;seeds=[];window.__mine=1}catch(e){}}
+ autoMode=true;seeds=[];draw();refill(true);resize();loadEl.remove();setTool('pen');if(window.__mine)say('وضعت كل خطوطي. حسّنها، ثم املأ واحفظ. (تراجع يرجع رسمتك القديمة)');loop();
+}
+const cell=(x,y,z)=>Math.floor(x/20)+'_'+Math.floor(y/20)+'_'+Math.floor(z/20);
+function skinDist(q){let best=1e9;const cx=Math.floor(q[0]/20),cy=Math.floor(q[1]/20),cz=Math.floor(q[2]/20);
+ for(let r=0;r<=6;r++){for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c++){if(Math.max(Math.abs(a),Math.abs(b),Math.abs(c))!==r)continue;const l=grid.get((cx+a)+'_'+(cy+b)+'_'+(cz+c));if(!l)continue;
+  for(const i of l){const d=Math.hypot(P[i*3]-q[0],P[i*3+1]-q[1],P[i*3+2]-q[2]);if(d<best)best=d}}if(best<r*20)break}return best}
+const mir=p=>p.map(q=>[-q[0],q[1],q[2]]);
+function shown(){const a=[];for(const s of strokes){a.push(s);if(s.m)a.push({p:mir(s.p),k:s.k})}if(cur)a.push(cur);return a}
+function draw(){
+ if(lines){S.remove(lines);lines.traverse(o=>o.geometry&&o.geometry.dispose());lines=null}
+ lines=new THREE.Group();const groups={pen:[[],[]],air:[[],[]]};
+ for(const s of shown()){const g=groups[s.k==='air'?'air':'pen'];for(let i=1;i<s.p.length;i++)g[0].push(...s.p[i-1],...s.p[i]);for(const q of s.p)g[1].push(...q)}
+ for(const [k,col] of [['pen',0x1f5fd1],['air',0xd9822b]]){const [l,pt]=groups[k];if(!pt.length)continue;
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(l,3));lines.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:col})));
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pt,3));lines.add(new THREE.Points(pg,new THREE.PointsMaterial({color:col,size:4,sizeAttenuation:false})))}
+ S.add(lines)}
+// pointer + camera
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),ptrs=new Map();
+function setRay(x,y){const r=cv.getBoundingClientRect();ndc.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);ray.setFromCamera(ndc,C)}
+function hitBody(x,y){setRay(x,y);const h=ray.intersectObject(mesh);if(!h.length)return null;const n=h[0].face.normal.clone();if(n.dot(ray.ray.direction)>0)n.negate();const p=h[0].point;return [+(p.x+n.x*0.8).toFixed(1),+(p.y+n.y*0.8).toFixed(1),+(p.z+n.z*0.8).toFixed(1)]}
+let plane=null;
+function hitPlane(x,y){setRay(x,y);const q=new THREE.Vector3();if(!ray.ray.intersectPlane(plane,q))return null;return [+q.x.toFixed(1),+q.y.toFixed(1),+q.z.toFixed(1)]}
+function toScreen(q){const v=new THREE.Vector3(q[0],q[1],q[2]).project(C);const r=cv.getBoundingClientRect();return [(v.x+1)/2*r.width+r.left,(1-v.y)/2*r.height+r.top,v.z]}
+const snap=()=>{hist.push(JSON.stringify({s:strokes,f:seeds}));if(hist.length>60)hist.shift()};
+// stabiliser: a pulled string (the line follows the finger at a fixed distance, so small trembles never reach it)
+let anchor=null;const STR=9;
+function pull(x,y){if(!anchor){anchor=[x,y];return anchor}const dx=x-anchor[0],dy=y-anchor[1],d=Math.hypot(dx,dy);if(d<=STR)return null;anchor=[x-dx/d*STR,y-dy/d*STR];return anchor}
+function addPoint(sx,sy){const q=tool==='air'?hitPlane(sx,sy):hitBody(sx,sy);if(!q)return;const l=cur.p[cur.p.length-1];if(l&&Math.hypot(l[0]-q[0],l[1]-q[1],l[2]-q[2])<2)return;
+ if(tool==='air'){const d=skinDist(q);say('البعد عن الجلد: '+(d/10).toFixed(1)+' سم')}cur.p.push(q);draw()}
+function erase(x,y){let hit=false;const out=[];
+ for(const s of strokes){const segs=[[]];
+  for(const q of s.p){const a=toScreen(q),b=s.m?toScreen([-q[0],q[1],q[2]]):null;const gone=Math.hypot(a[0]-x,a[1]-y)<22||(b&&Math.hypot(b[0]-x,b[1]-y)<22);
+   if(gone){hit=true;if(segs[segs.length-1].length)segs.push([])}else segs[segs.length-1].push(q)}
+  for(const g of segs)if(g.length>1)out.push({p:g,m:s.m,k:s.k})}
+ if(hit){strokes=out;draw()}}
+// smoothing after the stroke: Chaikin corner cutting in 3D, then back onto the skin for the body pen
+function finish(s){let p=s.p;for(let it=0;it<2;it++){if(p.length<3)break;const o=[p[0]];for(let i=0;i<p.length-1;i++){const a=p[i],b=p[i+1];o.push(a.map((v,k)=>v*0.75+b[k]*0.25),a.map((v,k)=>v*0.25+b[k]*0.75))}o.push(p[p.length-1]);p=o}
+ if(s.k!=='air'){const q=[];for(const v of p){const sc=toScreen(v);const h=hitBody(sc[0],sc[1]);q.push(h&&Math.hypot(h[0]-v[0],h[1]-v[1],h[2]-v[2])<15?h:v)}p=q}
+ s.p=p.map(v=>v.map(x=>+(+x).toFixed(1)))}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size>1){if(cur){cur=null;hist.pop();draw()}return}
+ if(tool==='line'){const h=hitBody(e.clientX,e.clientY);
+  // touch an end of a straight line: move that end
+  let best=null;for(const s of strokes){if(!s.ln)continue;for(let k=0;k<2;k++){for(const mirr of s.m?[0,1]:[0]){const q=mirr?[-s.ln[k][0],s.ln[k][1],s.ln[k][2]]:s.ln[k];const sc=toScreen(q);const d=Math.hypot(sc[0]-e.clientX,sc[1]-e.clientY);if(d<26&&(!best||d<best.d))best={s,k,mirr,d}}}}
+  if(best){snap();lineDrag={s:best.s,k:best.k,mirr:best.mirr};say('اسحب الطرف إلى مكانه');return}
+  if(!h){say('ابدأ الخط على جسمها',true);return}
+  snap();const s={p:[h],m:sym,k:'pen',ln:[h,h]};strokes.push(s);lineDrag={s,k:1,mirr:0,fresh:true};return}
+ if(tool==='pen'||tool==='air'){snap();anchor=null;cur={p:[],m:sym,k:tool==='air'?'air':'pen'};
+  if(tool==='air'){const h=hitBody(e.clientX,e.clientY);const n=new THREE.Vector3();C.getWorldDirection(n);const at=h?new THREE.Vector3(...h):target.clone();plane=new THREE.Plane().setFromNormalAndCoplanarPoint(n,at)}
+  pull(e.clientX,e.clientY);addPoint(e.clientX,e.clientY)}
+ else if(tool==='del'){snap();erase(e.clientX,e.clientY)}
+ else if(tool==='fill')tapFill(e.clientX,e.clientY)});
+cv.addEventListener('pointermove',e=>{const o=ptrs.get(e.pointerId);if(!o)return;
+ if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d0=Math.hypot(a.x-b.x,a.y-b.y),m0=[(a.x+b.x)/2,(a.y+b.y)/2];o.x=e.clientX;o.y=e.clientY;const [a2,b2]=[...ptrs.values()];
+  const d1=Math.hypot(a2.x-b2.x,a2.y-b2.y),m1=[(a2.x+b2.x)/2,(a2.y+b2.y)/2];dist=Math.max(250,Math.min(5000,dist*d0/Math.max(d1,1)));
+  const k=dist/900;target.y+=(m1[1]-m0[1])*k;const side=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));target.addScaledVector(side,-(m1[0]-m0[0])*k);return}
+ if(lineDrag){const h=hitBody(e.clientX,e.clientY);if(h){const q=lineDrag.mirr?[-h[0],h[1],h[2]]:h;lineDrag.s.ln[lineDrag.k]=q;lineDrag.s.p=lineSample(lineDrag.s.ln);draw()}o.x=e.clientX;o.y=e.clientY;return}
+ if(tool==='rot'){yaw-=(e.clientX-o.x)*0.008;pitch=Math.max(-1.2,Math.min(1.3,pitch+(e.clientY-o.y)*0.006))}
+ else if(cur){const a=pull(e.clientX,e.clientY);if(a)addPoint(a[0],a[1])}
+ else if(tool==='del')erase(e.clientX,e.clientY);
+ o.x=e.clientX;o.y=e.clientY});
+function up(e){ptrs.delete(e.pointerId);if(lineDrag){const s=lineDrag.s;if(lineDrag.fresh&&s.p.length<2){strokes.splice(strokes.indexOf(s),1);hist.pop()}lineDrag=null;draw();refill();say('خط مستقيم. المس طرفه لتعدله');return}if(cur){if(cur.p.length>1){finish(cur);strokes.push(cur)}else hist.pop();cur=null;draw();refill()}else if(tool==='del')refill()}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+document.querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.t)));
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{yaw={front:0,side:Math.PI/2,back:Math.PI}[b.dataset.v];pitch=0.05}));
+document.getElementById('sym').onclick=e=>{sym=!sym;e.currentTarget.classList.toggle('on',sym);say(sym?'التماثل مفعّل: ما ترسمه ينعكس على الجهة الأخرى':'التماثل متوقف')};
+document.getElementById('undo').onclick=()=>{const h=hist.pop();if(h===undefined){say('لا يوجد شيء للتراجع');return}const o=JSON.parse(h);if(Array.isArray(o)){strokes=o}else{strokes=o.s;seeds=o.f||[];autoMode=!seeds.length}draw();refill();say('تم التراجع')};
+// ---- clean the drawing: one line where a line was drawn several times, no tremor, gaps closed, small bits removed ----
+const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function resample(p,step){if(p.length<2)return p.slice();const o=[p[0]];let acc=0;for(let i=1;i<p.length;i++){let a=p[i-1],b=p[i],d=D(a,b);
+  while(acc+d>=step){const t=(step-acc)/d;const q=a.map((v,k)=>v+(b[k]-v)*t);o.push(q);a=q;d=D(a,b);acc=0}acc+=d}if(D(o[o.length-1],p[p.length-1])>step*0.3)o.push(p[p.length-1]);return o}
+const len=p=>{let L=0;for(let i=1;i<p.length;i++)L+=D(p[i-1],p[i]);return L};
+function near(p,q){let b=1e9,k=-1;for(let i=0;i<p.length;i++){const d=D(p[i],q);if(d<b){b=d;k=i}}return [b,k]}
+function cover(a,b,tol){let n=0;for(const q of b)if(near(a,q)[0]<tol)n++;return n/b.length}
+function smooth(p,it){for(let r=0;r<it;r++){const o=p.map(q=>q.slice());for(let i=1;i<p.length-1;i++)for(let k=0;k<3;k++)o[i][k]=(p[i-1][k]+2*p[i][k]+p[i+1][k])/4;p=o}return p}
+function toSkin(q){const v=new THREE.Vector3(...q);let best=null;
+ for(const dir of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]){const d=new THREE.Vector3(...dir);ray.set(v.clone().addScaledVector(d,40),d.clone().negate());ray.far=80;
+  const h=ray.intersectObject(mesh);if(h.length){const p=h[0].point,dd=p.distanceTo(v);if(!best||dd<best.d){const n=h[0].face.normal.clone();if(n.dot(d)<0)n.negate();best={d:dd,p:p.clone().addScaledVector(n,0.8)}}}}
+ ray.far=Infinity;return best&&best.d<25?[best.p.x,best.p.y,best.p.z]:q}
+function clean(){
+ let L=[];for(const s of strokes){let p=s.p.map(q=>q.slice());
+  const xs=p.map(q=>q[0]),mn=Math.min(...xs),mx=Math.max(...xs);
+  if(s.m&&mx<5&&!(mn<-5&&mx>5))p=mir(p);           // symmetric lines all on one side (the other side mirrors them)
+  p=resample(p,4);if(len(p)>=15)L.push({p,m:s.m,k:s.k})}
+ // merge lines drawn several times over each other
+ let merged=true;while(merged){merged=false;
+  for(let i=0;i<L.length&&!merged;i++)for(let j=0;j<L.length&&!merged;j++){if(i===j||L[i].k!==L[j].k)continue;const A=L[i],B=L[j];
+   if(len(A.p)<len(B.p))continue;if(cover(A.p,B.p,9)<0.6)continue;
+   const P=A.p.map(q=>{const [d,k]=near(B.p,q);return d<9?q.map((v,t)=>(v+B.p[k][t])/2):q});
+   const out=B.p.filter(q=>near(A.p,q)[0]>=9);   // the part of B beyond A's ends
+   if(out.length>3){const s0=D(out[0],P[0])<D(out[0],P[P.length-1]);if(s0)P.unshift(...out.reverse());else P.push(...out)}
+   A.p=resample(P,4);L.splice(j,1);merged=true}}
+ // close small gaps: join ends closer than 14 mm
+ let joined=true;while(joined){joined=false;
+  for(let i=0;i<L.length&&!joined;i++)for(let j=i+1;j<L.length&&!joined;j++){if(L[i].k!==L[j].k)continue;const a=L[i].p,b=L[j].p;
+   const c=[[a[a.length-1],b[0],0],[a[a.length-1],b[b.length-1],1],[a[0],b[0],2],[a[0],b[b.length-1],3]].sort((u,v)=>D(u[0],u[1])-D(v[0],v[1]))[0];
+   if(D(c[0],c[1])>14)continue;let P;if(c[2]===0)P=a.concat(b);else if(c[2]===1)P=a.concat(b.slice().reverse());else if(c[2]===2)P=a.slice().reverse().concat(b);else P=b.concat(a);
+   L[i].p=resample(P,4);L.splice(j,1);joined=true}}
+ // no tremor: smooth, then back onto the skin for the body pen
+ for(const s of L){s.p=smooth(s.p,6);if(s.k!=='air')s.p=s.p.map(toSkin);s.p=s.p.map(q=>q.map(v=>+(+v).toFixed(1)))}
+ return L}
+document.getElementById('clean').onclick=()=>{snap();autoMode=true;seeds=[];refill(true);say('ملأت الفستان حسب خطوطك. إن أعجبك اضغط حفظ');};
+document.getElementById('clear').onclick=()=>{if(!strokes.length&&!seeds.length)return;snap();strokes=[];seeds=[];draw();refill();say('مُسح كل شيء. تستطيع التراجع')};
+// saving (Claude reads it exactly)
+let db=null;async function getDb(){if(db)return db;try{if(window.claude&&claude.use)db=await claude.use('db')}catch(e){}return db}
+async function loadSaved(){const d=await getDb();if(!d)return;try{const s=await d.doc('dress/body').get();const v=s&&(s.data?s.data():s);if(v&&v.strokes){window.__had=!!(v.mine||(v.saved&&v.saved>'2026-12-01T12:16'));strokes=JSON.parse(v.strokes);if(v.seeds)seeds=JSON.parse(v.seeds);if(v.auto)autoMode=true;say('رجعت آخر رسمة محفوظة')}}catch(e){}}
+document.getElementById('save').onclick=async()=>{if(!strokes.length){say('ارسم شيئا أولا',true);return}say('جاري الحفظ…');const d=await getDb();if(!d){say('الحفظ غير متاح هنا. افتح الصفحة من رابط Claude',true);return}
+ const lines=strokes.map((s,k)=>(s.k==='air'?'A':'L')+k+(s.m?'m':'')+'#'+s.p.length+':'+s.p.map(q=>q.map(Math.round).join(',')).join(' ')).join(' | ');
+ try{await d.doc('dress/body').set({strokes:JSON.stringify(strokes),lines,seeds:JSON.stringify(seeds),fill:fillRuns(),mine:1,auto:autoMode?1:0,center_m:center,saved:new Date().toISOString()});try{await d.doc('dress/fabric').set({fill:fillRuns(),saved:new Date().toISOString()})}catch(e){};say('تم الحفظ ✔ قل لي في المحادثة: حفظت')}catch(e){say('فشل الحفظ: '+String(e&&e.message||e).slice(0,80),true)}};
+
+// ---- straight line: straight as you see it now, lying on her skin ----
+let lineDrag=null;
+function lineSample(ln){const A=toScreen(ln[0]),B=toScreen(ln[1]);const n=Math.max(2,Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/3));const out=[];
+ for(let i=0;i<=n;i++){const x=A[0]+(B[0]-A[0])*i/n,y=A[1]+(B[1]-A[1])*i/n;const h=hitBody(x,y);if(h){const l=out[out.length-1];if(!l||Math.hypot(l[0]-h[0],l[1]-h[1],l[2]-h[2])>1)out.push(h)}}
+ return out.length>1?out:[ln[0],ln[1]]}
+// ---- fill: the fabric is every part of her skin closed in by the body-pen lines around the spot you touch ----
+function buildNb(tri){const seen=new Set(),E=[];for(const t of tri)for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3],key=a<b?a*65536+b:b*65536+a;if(!seen.has(key)){seen.add(key);E.push(a,b)}}
+ const deg=new Uint32Array(nV+1);for(let i=0;i<E.length;i++)deg[E[i]+1]++;for(let i=0;i<nV;i++)deg[i+1]+=deg[i];nbS=deg;nbI=new Uint32Array(E.length);nbL=new Float32Array(E.length);const f=deg.slice(0,nV);
+ for(let i=0;i<E.length;i+=2){const a=E[i],b=E[i+1],l=Math.hypot(P[a*3]-P[b*3],P[a*3+1]-P[b*3+1],P[a*3+2]-P[b*3+2]);nbI[f[a]]=b;nbL[f[a]++]=l;nbI[f[b]]=a;nbL[f[b]++]=l}}
+function nearestV(q){let best=1e9,k=-1;const cx=Math.floor(q[0]/20),cy=Math.floor(q[1]/20),cz=Math.floor(q[2]/20);
+ for(let r=0;r<=3&&k<0;r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)for(let c=-r;c<=r;c++){const l=grid.get((cx+a)+'_'+(cy+b)+'_'+(cz+c));if(!l)continue;for(const i of l){const d=Math.hypot(P[i*3]-q[0],P[i*3+1]-q[1],P[i*3+2]-q[2]);if(d<best){best=d;k=i}}}return k}
+function lineDist(){const d=new Float32Array(nV).fill(1e9);
+ for(const s of shown()){if(s.k==='air')continue;const p=s.p;for(let i=0;i<p.length;i++){const a=p[i],b=p[Math.min(i+1,p.length-1)],n=Math.max(1,Math.ceil(D(a,b)/2));
+  for(let t=0;t<n;t++){const q=[a[0]+(b[0]-a[0])*t/n,a[1]+(b[1]-a[1])*t/n,a[2]+(b[2]-a[2])*t/n];const cx=Math.floor(q[0]/20),cy=Math.floor(q[1]/20),cz=Math.floor(q[2]/20);
+   for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){const l=grid.get((cx+x)+'_'+(cy+y)+'_'+(cz+z));if(!l)continue;for(const v of l){const e=Math.hypot(P[v*3]-q[0],P[v*3+1]-q[1],P[v*3+2]-q[2]);if(e<d[v])d[v]=e}}}}}
+ return d}
+const allSeeds=()=>{const a=[];seeds.forEach((s,k)=>{a.push({p:s.p,k});if(s.m)a.push({p:[-s.p[0],s.p[1],s.p[2]],k})});return a};
+let lastD=null;
+function crossed(){const B=new Set();
+ for(const s of shown()){if(s.k==='air')continue;const p=s.p;for(let i=0;i<p.length;i++){const a=p[i],b=p[Math.min(i+1,p.length-1)],n=Math.max(1,Math.ceil(D(a,b)/2));
+  for(let t=0;t<n;t++){const q=[a[0]+(b[0]-a[0])*t/n,a[1]+(b[1]-a[1])*t/n,a[2]+(b[2]-a[2])*t/n];const cx=Math.floor(q[0]/20),cy=Math.floor(q[1]/20),cz=Math.floor(q[2]/20);
+   for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){const l=grid.get((cx+x)+'_'+(cy+y)+'_'+(cz+z));if(!l)continue;
+    for(const v of l)for(let e=nbS[v];e<nbS[v+1];e++){const j=nbI[e];if(j<v)continue;const k=v*65536+j;if(B.has(k))continue;
+     const ux=P[j*3]-P[v*3],uy=P[j*3+1]-P[v*3+1],uz=P[j*3+2]-P[v*3+2],wx=q[0]-P[v*3],wy=q[1]-P[v*3+1],wz=q[2]-P[v*3+2];const L2=ux*ux+uy*uy+uz*uz||1;
+     const tt=Math.max(0,Math.min(1,(wx*ux+wy*uy+wz*uz)/L2));const dx=wx-ux*tt,dy=wy-uy*tt,dz=wz-uz*tt;if(Math.hypot(dx,dy,dz)<2.5+0.08*nbL[e])B.add(k)}}}}}
+ return B}
+let autoMode=false;
+function computeAuto(){const d=lineDist();lastD=d;const B=crossed();const skin=new Uint8Array(nV);const st=[];
+ const anc=[[0,742,34],[0,330,60],[0,400,-149]];let hx=0,hi=-1,lx=0,li=-1,fy=1e9,fi=-1,fy2=1e9,fi2=-1;
+ for(let i=0;i<nV;i++){const x=P[i*3],y=P[i*3+1];if(x>hx){hx=x;hi=i}if(x<lx){lx=x;li=i}if(y<fy&&x>0){fy=y;fi=i}if(y<fy2&&x<0){fy2=y;fi2=i}}
+ for(const a of anc){const v=nearestV(a);if(v>=0)st.push(v)}for(const v of [hi,li,fi,fi2])if(v>=0)st.push(v);
+ for(const v of st)skin[v]=1;
+ while(st.length){const i=st.pop();for(let e=nbS[i];e<nbS[i+1];e++){const j=nbI[e];if(skin[j])continue;if(B.has(i<j?i*65536+j:j*65536+i))continue;skin[j]=1;st.push(j)}}
+ label=new Int32Array(nV).fill(-1);let n=0;for(let i=0;i<nV;i++)if(!skin[i]){label[i]=0;n++}return n}
+function computeFill(){if(autoMode)return computeAuto();label=new Int32Array(nV).fill(-1);if(!seeds.length)return 0;const d=lineDist();lastD=d;const B=crossed();let n=0;
+ for(const sd of allSeeds()){const v0=nearestV(sd.p);if(v0<0||label[v0]>=0)continue;const st=[v0];label[v0]=sd.k;n++;
+  while(st.length){const i=st.pop();for(let e=nbS[i];e<nbS[i+1];e++){const j=nbI[e];if(label[j]>=0)continue;if(B.has(i<j?i*65536+j:j*65536+i))continue;label[j]=sd.k;n++;st.push(j)}}}
+ return n}
+let fillT=0;
+function refill(now){clearTimeout(fillT);const run=()=>{const n=computeFill();
+ if(fillMesh){S.remove(fillMesh);fillMesh.geometry.dispose();fillMesh=null}
+ if(n){const ix=geo.index.array,NA=geo.getAttribute('normal').array,ld=lastD,pos=[],nor=[];
+  const sv=i=>label[i]>=0?Math.min(ld[i],60):-Math.min(ld[i],60);
+  for(let t=0;t<ix.length;t+=3){const T=[ix[t],ix[t+1],ix[t+2]];if(label[T[0]]<0&&label[T[1]]<0&&label[T[2]]<0)continue;
+   // clip the triangle where the fabric meets your line (smooth edge, no saw teeth)
+   const poly=[];for(let k=0;k<3;k++){const a=T[k],b=T[(k+1)%3],sa=sv(a),sb=sv(b);const A={w:[[a,1]]};if(sa>=0)poly.push([[a,1]]);
+    if((sa>=0)!==(sb>=0)){const u=sa/(sa-sb);poly.push([[a,1-u],[b,u]])}}
+   const P3=poly.map(w=>{const q=[0,0,0,0,0,0];for(const [i,f] of w)for(let c=0;c<3;c++){q[c]+=P[i*3+c]*f;q[c+3]+=NA[i*3+c]*f}return q});
+   for(let k=1;k+1<P3.length;k++)for(const q of [P3[0],P3[k],P3[k+1]]){pos.push(q[0],q[1],q[2]);nor.push(q[3],q[4],q[5])}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  fillMesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:0x8d8f94,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));S.add(fillMesh);
+  const pc=Math.round(n/nV*100);if(tool==='fill'||now!==true)say(pc>70?'القماش غطى '+pc+'% من الجسم: يوجد فراغ في خطك، أغلقه ثم المس مرة أخرى':'القماش يغطي '+pc+'% من جسمها',pc>70)}};if(now)run();else fillT=setTimeout(run,120)}
+function tapFill(x,y){if(autoMode){autoMode=false}const q=hitBody(x,y);if(!q){say('المس جسمها',true);return}const v=nearestV(q);if(v<0)return;snap();
+ if(label&&label[v]>=0){seeds.splice(label[v],1);say('أزلت هذا القماش')}else{seeds.push({p:q,m:sym});say('جاري الملء…')}refill(true)}
+function fillRuns(){if(!label)return '';const r=[];let s=-1;for(let i=0;i<=nV;i++){const on=i<nV&&label[i]>=0;if(on&&s<0)s=i;if(!on&&s>=0){r.push(s+'-'+(i-1));s=-1}}return r.join(',')}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h);C.aspect=w/h;C.updateProjectionMatrix();if(!resize.done){dist=Math.max(2400,1750/(2*Math.tan(15*Math.PI/180)*Math.min(C.aspect,1))*0.62);resize.done=1}}
+addEventListener('resize',resize);
+function loop(){const cp=Math.cos(pitch);C.position.set(target.x+dist*Math.sin(yaw)*cp,target.y+dist*Math.sin(pitch),target.z+dist*Math.cos(yaw)*cp);C.lookAt(target);R.render(S,C);requestAnimationFrame(loop)}
+window.__t={lab:q=>{const v=nearestV(q);return label?label[v]:-9},ray:(o,d)=>{ray.set(new THREE.Vector3(...o),new THREE.Vector3(...d).normalize());const h=ray.intersectObject(mesh);return h.length?[h[0].point.x,h[0].point.y,h[0].point.z]:null},fill:()=>{refill(true);return fillRuns()},seeds:x=>{if(x)seeds=x;return seeds},clean:()=>{strokes=clean();draw();return strokes.map(s=>[s.k,s.p.length])},n:()=>strokes.map(s=>[s.k,s.p.length,s.m]),set:s=>{strokes=s;draw()},dist:q=>skinDist(q),view:(y,p,d,t)=>{yaw=y;pitch=p;if(d)dist=d;if(t)target.set(...t)}};
+boot();
+}
+</script>
+</body>
+</html>
