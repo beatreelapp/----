@@ -28,6 +28,43 @@ V,ne=halter.smooth_edges(V,F); info['edge_verts']=ne
 me=bpy.data.meshes.new('Robin | halter dress'); me.from_pydata([tuple(p) for p in V],[],[tuple(f) for f in F]); me.update()
 for p in me.polygons: p.use_smooth=True
 ob=bpy.data.objects.new('Robin | halter dress',me); bpy.context.scene.collection.objects.link(ob)
+# ---- skin bodice above the glue line (from her skin, cut on his fabric area); tube only below ----
+import skinpiece, bmesh as _bm
+SEAM=240.0
+_bmT=_bm.new(); _bmT.from_mesh(ob.data); _bmT.verts.ensure_lookup_table()
+_del=[v for v in _bmT.verts if (v.co.z-center[2])*1000>SEAM+4]; _bm.ops.delete(_bmT,geom=_del,context='VERTS')
+_tube_top=[v.index for v in _bmT.verts if v.is_boundary and (v.co.z-center[2])*1000>SEAM-12]
+_ev=body.evaluated_get(bpy.context.evaluated_depsgraph_get()); _me=_ev.to_mesh(); _mw=body.matrix_world
+_SV=np.array([(_mw@v.co)[:] for v in _me.vertices]); _SN=np.array([(_mw.to_3x3()@v.normal).normalized()[:] for v in _me.vertices])
+_ST=[]
+for p_ in _me.polygons:
+    vs=list(p_.vertices)
+    for k in range(1,len(vs)-1): _ST.append([vs[0],vs[k],vs[k+1]])
+_body_mask=np.array([any(g.group==body.vertex_groups['body'].index and g.weight>0.5 for g in v.groups) for v in _me.vertices]) if 'body' in body.vertex_groups else np.ones(len(_SV),bool)
+_ST=[t for t in _ST if _body_mask[t].all()]
+_fs=_ff.sample(_SV,center,_FP,_Ff,_Fkd); _syp=(_SV[:,2]-center[2])*1000
+_fs=np.where(_syp>560,np.minimum(_fs,566-_syp),_fs)
+BV,BF=skinpiece.build(_SV,_ST,_SN,_fs,_syp,seam=SEAM)
+_body_eval_free=_ev.to_mesh_clear()
+_bmT.verts.ensure_lookup_table(); _n0=len(_bmT.verts)
+_nv=[_bmT.verts.new(tuple(p)) for p in BV]; _bmT.verts.ensure_lookup_table()
+for f in BF:
+    try: _bmT.faces.new([_nv[i] for i in f])
+    except ValueError: pass
+# sew the bodice to the skirt: springs between the two edges (Blender cloth sewing)
+_bmT.verts.ensure_lookup_table()
+_bot=[v for v in _nv if v.is_boundary and abs((v.co.z-center[2])*1000-SEAM)<1.5]
+_top=[_bmT.verts[i] for i in _tube_top]
+if _top:
+    _TP=np.array([v.co[:] for v in _top]); 
+    for v in _bot:
+        j=int(np.argmin(np.linalg.norm(_TP-np.array(v.co[:]),axis=1)))
+        if np.linalg.norm(_TP[j]-np.array(v.co[:]))<0.06:
+            try: _bmT.edges.new((v,_top[j]))
+            except ValueError: pass
+info['bodice_verts']=len(BV); info['sewn']=len(_bot)
+_bmT.to_mesh(ob.data); _bmT.free(); ob.data.update()
+V=np.array([v.co[:] for v in ob.data.vertices])
 yp=(V[:,2]-center[2])*1000
 dg0=bpy.context.evaluated_depsgraph_get(); pm=bpy.data.meshes.new_from_object(body.evaluated_get(dg0))
 proxy=bpy.data.objects.new('soft cup proxy',pm); proxy.matrix_world=body.matrix_world.copy(); bpy.context.scene.collection.objects.link(proxy); proxy.hide_render=True
@@ -70,7 +107,7 @@ pin=ob.vertex_groups.new(name='pin'); pin.add([int(i) for i in np.nonzero(yp>545
 stg=ob.vertex_groups.new(name='stiff'); _st=frn&(yp>225); stg.add([int(i) for i in np.nonzero(_st)[0]],1.0,'REPLACE')
 shg=ob.vertex_groups.new(name='shorten'); _sh=frn&(yp>480)&(yp<=545); shg.add([int(i) for i in np.nonzero(_sh)[0]],1.0,'REPLACE'); info['shorten_verts']=int(_sh.sum())
 col=proxy.modifiers.new('Robin collision','COLLISION'); proxy.collision.thickness_outer=0.003; proxy.collision.cloth_friction=5.0
-cl=ob.modifiers.new('cloth','CLOTH'); st=cl.settings
+cl=ob.modifiers.new('cloth','CLOTH'); st=cl.settings; st.use_sewing_springs=True; st.sewing_force_max=5.0
 st.quality=12; st.mass=0.09; st.tension_stiffness=40; st.compression_stiffness=40; st.shear_stiffness=15; st.bending_stiffness=0.05
 st.air_damping=2.0; st.vertex_group_shrink='shorten'; st.vertex_group_bending='stiff'; st.bending_stiffness_max=1.5; st.shrink_min=0.0; st.shrink_max=0.08; st.vertex_group_mass='pin'
 cl.collision_settings.distance_min=0.003; cl.collision_settings.use_self_collision=False
