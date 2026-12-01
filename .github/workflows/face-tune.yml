@@ -70,8 +70,10 @@ jobs:
           echo '{"femininity":1.0,"age":0.5,"proportions":0.5,"cupsize":1.0,"vertical":0.85,"firmness":0.85,"distance":0.35,"waist":0.0,"hip":0.75,"buttocks":0.85,"thigh":0.75,"calf":0.6,"muscle":0.8,"weight":0.5}' > plan.json
           bash team/run_mpfb_request.sh plan.json "out/${{ matrix.name }}" 2>&1 | grep -E "ROBIN:|Error|Traceback" || true
           python3 - <<'EOF'
-          import json, pathlib
+          import json, os, pathlib
           m = json.loads(pathlib.Path("out/${{ matrix.name }}/metrics.json").read_text())
+          if json.loads(os.environ["ROBIN_FACE"]).get("save-full", 0) > 0:
+              assert pathlib.Path("out/${{ matrix.name }}/robin_full.blend").is_file(), "missing full Blender file"
           assert m["bones"] == 163, "rig changed"
           assert pathlib.Path("out/${{ matrix.name }}/face_34_skin.png").is_file(), "missing face renders"
           print("checks ok", m.get("face"))
@@ -107,7 +109,10 @@ jobs:
               src = pathlib.Path("variants") / ("variant-" + item["name"])
               dst = run / item["name"]
               dst.mkdir(parents=True, exist_ok=True)
-              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_back_skin.png", "face_back34_skin.png", "face_top_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "face_brow_pose.png", "eye_close_skin.png", "eye_34_skin.png", "eye_blink_skin.png", "eye_blink34_skin.png", "eye_blinkside_skin.png", "eye_halfblink_skin.png", "eye_shape_half.png", "eye_shape_closed.png", "eye_shape_closed34.png", "eye_shape_closedside.png", "face_blink.png", "eye_blink_old.png", "eye_blink_best.png", "eye_blink34_old.png", "eye_blink34_best.png", "eye_blinkside_old.png", "eye_blinkside_best.png", "robin_makeup.png", "front.png", "side.png", "front_skin.png", "side_skin.png", "back_skin.png", "metrics.json", "face.json", "head_mesh.json", "dress_front.png", "dress_34.png", "dress_side.png", "dress_back.png", "dress_only.png", "dress_only34.png", "dress_close34.png", "dress_closeback.png", "torso_mesh.json", "robin.glb", "robin_base.blend"):
+              for f in ("face_front_skin.png", "face_side_skin.png", "face_34_skin.png", "face_back_skin.png", "face_back34_skin.png", "face_top_skin.png", "face_nose_side_skin.png", "face_close_skin.png", "face_brow_pose.png", "eye_close_skin.png", "eye_34_skin.png", "eye_blink_skin.png", "eye_blink34_skin.png", "eye_blinkside_skin.png", "eye_halfblink_skin.png", "eye_shape_half.png", "eye_shape_closed.png", "eye_shape_closed34.png", "eye_shape_closedside.png", "face_blink.png", "eye_blink_old.png", "eye_blink_best.png", "eye_blink34_old.png", "eye_blink34_best.png", "eye_blinkside_old.png", "eye_blinkside_best.png", "robin_makeup.png", "front.png", "side.png", "front_skin.png", "side_skin.png", "back_skin.png", "metrics.json", "face.json", "head_mesh.json", "dress_front.png", "dress_34.png", "dress_side.png", "dress_back.png", "dress_only.png", "dress_only34.png", "dress_close34.png", "dress_closeback.png", "torso_mesh.json", "robin.glb", "robin_base.blend", "robin_full.blend"):
+                  if f == "robin_full.blend" and (src / f).is_file() and (src / f).stat().st_size > 100 * 1024**2:
+                      print(f"{src / f} exceeds the GitHub file limit. Download it from the variant artifact.")
+                      continue
                   if (src / f).is_file():
                       shutil.copy(src / f, dst / f)
               labels[item["name"]] = ", ".join(f"{k}={v}" for k, v in json.loads(item["face"]).items())
