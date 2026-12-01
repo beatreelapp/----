@@ -1,0 +1,96 @@
+name: Robin studio front check
+on:
+  push:
+    branches: [robin-studio-front-check]
+permissions:
+  contents: write
+  issues: write
+jobs:
+  front:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            team
+            .github/workflows
+      - uses: actions/checkout@v4
+        with:
+          ref: 1f6c71b0cebdbf6f81f89aaeb5f9cf8596d575c9
+          path: checkpoint
+          persist-credentials: false
+      - name: Resolve the latest Blender attachment from studio issue 28
+        shell: bash
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/28/comments?per_page=100" > "$RUNNER_TEMP/robin-comments.json"
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          expected_request = 7316814212
+          expected_attachment = 7316811734
+          messages = [comment for page in json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "robin-comments.json").read_text()) for comment in page]
+          source = None
+          for comment in sorted(messages, key=lambda message: message["id"]):
+              if comment["id"] > expected_request:
+                  break
+              try:
+                  msg, _ = json.JSONDecoder().raw_decode(comment["body"].lstrip())
+              except (ValueError, TypeError):
+                  continue
+              if not isinstance(msg, dict) or msg.get("kind") not in {"robin-request", "robin-result"}:
+                  continue
+              if comment["id"] == expected_request:
+                  assert comment["user"]["login"] == os.environ["GITHUB_REPOSITORY_OWNER"]
+                  assert msg.get("worker") == "blender" and not msg.get("files")
+                  assert "front.png" in msg["text"]
+                  break
+              for file in msg.get("files", []):
+                  if file["name"].lower().endswith(".blend"):
+                      source = (comment["id"], file)
+          else:
+              raise RuntimeError("The authorized request was not found")
+          assert comment["id"] == expected_request
+          assert source is not None and source[0] == expected_attachment
+          file = source[1]
+          assert file["name"] == "robin_full_with_dress.blend"
+          sha = subprocess.check_output(["git", "hash-object", "checkpoint/" + file["name"]], text=True).strip()
+          assert file["sha"] == sha == "2b3fbe3f9bd81f4b84c65d68027121670adb091c"
+          print(f"Studio issue 28 resolved {file['name']} from comment {source[0]} ({sha})")
+          PY
+      - name: Run the studio Blender worker
+        shell: bash
+        run: |
+          work=$(mktemp -d)
+          base=https://download.blender.org/release/Blender4.3
+          curl --retry 3 -fsSL "$base/blender-4.3.2-linux-x64.tar.xz" -o "$work/blender.tar.xz"
+          tar -xJf "$work/blender.tar.xz" -C "$work"
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /out
+          "$work/blender-4.3.2-linux-x64/blender" -b -Y --factory-startup -t 2 checkpoint/robin_full_with_dress.blend --python-exit-code 1 --python team/chat_render.py -- front '{"key":null,"value":null}'
+          test -s /out/front.png
+      - name: Post the actual front image as a Blender result
+        shell: bash
+        run: |
+          python - <<'PY'
+          import base64, json, os, pathlib
+          dest = pathlib.Path(os.environ["RUNNER_TEMP"]) / "robin-front-blob.json"
+          dest.write_text(json.dumps({"encoding":"base64", "content":base64.b64encode(pathlib.Path("/out/front.png").read_bytes()).decode()}))
+          PY
+          sha=$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/blobs" --input "$RUNNER_TEMP/robin-front-blob.json" --jq .sha)
+          jq -n --arg sha "$sha" --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" '{
+            kind:"robin-result",
+            text:("⚙️ نُفِّذ في Blender\nصورة أمامية من أحدث ملف في المحادثة: robin_full_with_dress.blend\n" + $url),
+            files:[{name:"front.png",type:"image/png",sha:$sha}],
+            status:"done",
+            reply_to:7316814212,
+            health:{worker:"blender",state:"ok",color:"green",reason:""}
+          }' > "$RUNNER_TEMP/robin-front-result.txt"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/28/comments" -F "body=@$RUNNER_TEMP/robin-front-result.txt" --jq .html_url
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robin-studio-front
+          path: /out/front.png
