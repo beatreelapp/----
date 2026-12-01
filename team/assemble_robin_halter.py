@@ -73,7 +73,7 @@ rest_error = max((a - b).length for a, b in zip(before, world_vertices(dress), s
 assert max_motion > 0.01 and rest_error < 1e-5, (max_motion, rest_error)
 print(f"FIT: {len(dress.data.vertices)} weighted vertices, {len(deform_groups)} deform groups, {max_motion * 1000:.1f} mm thigh test movement")
 
-skin = scene.objects.get("Human.high-poly") or body
+skin = body
 skin_eval = skin.evaluated_get(bpy.context.evaluated_depsgraph_get())
 verts = [skin_eval.matrix_world @ v.co for v in skin_eval.data.vertices]
 faces = [tuple(p.vertices) for p in skin_eval.data.polygons]
@@ -83,7 +83,7 @@ for vertex in dress.data.vertices:
     co = dress.matrix_world @ vertex.co
     loc, normal, _, distance = surface.find_nearest(co)
     signed.append(distance if (co - loc).dot(normal) >= 0 else -distance)
-print(f"FIT: {sum(d < -0.003 for d in signed)} of {len(signed)} dress vertices over 3 mm inside the high-poly skin")
+print(f"FIT: {sum(d < -0.003 for d in signed)} of {len(signed)} dress vertices over 3 mm inside the visible skin")
 print(f"FIT: signed clearance {min(signed)*1000:.1f} to {max(signed)*1000:.1f} mm")
 
 camera = scene.camera
