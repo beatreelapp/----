@@ -19,8 +19,8 @@ jobs:
           tar -xJf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP"
           git fetch --depth=1 origin refs/heads/dress-files
           git worktree add --detach "$RUNNER_TEMP/robin-asset" FETCH_HEAD
-          git fetch --depth=1 origin 4b06b4977ac935c8de396bcd50f6ae7c75d2ff6a
-          git show 4b06b4977ac935c8de396bcd50f6ae7c75d2ff6a:team/halter/fit_halter_reference.py > "$RUNNER_TEMP/fit_halter_reference.py"
+          git fetch --depth=1 origin 333895f11c9f9689652d7294d16611e9b6711d22
+          git show 333895f11c9f9689652d7294d16611e9b6711d22:team/halter/fit_halter_reference.py > "$RUNNER_TEMP/fit_halter_reference.py"
           asset="$RUNNER_TEMP/robin-asset/robin_full_with_dress.blend"
           test "$(git hash-object "$asset")" = 2b3fbe3f9bd81f4b84c65d68027121670adb091c
           blender="$RUNNER_TEMP/blender-4.3.2-linux-x64/blender"
@@ -29,4 +29,4 @@ jobs:
           mv "$RUNNER_TEMP/robin_full_with_dress.blend" "$asset"
           git -C "$RUNNER_TEMP/robin-asset" add robin_full_with_dress.blend
           git -C "$RUNNER_TEMP/robin-asset" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Apply the rounded halter neckline to Robin'
-          git -C "$RUNNER_TEMP/robin-asset" push origin HEAD:refs/heads/robin/halter-reference-asset-v2
+          git -C "$RUNNER_TEMP/robin-asset" push origin HEAD:refs/heads/robin/halter-reference-asset-final
