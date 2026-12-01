@@ -1,0 +1,36 @@
+name: Robin hair render settings
+on:
+  push:
+    branches: [robin-hair-review]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: dress-files
+          path: delivery
+      - name: Apply render settings and verify the saved Blender file
+        shell: bash
+        run: |
+          test "$(git -C delivery rev-parse HEAD)" = "d79c2b1d213c0f2ec2dc1006bad51ae33629af5e"
+          work=$(mktemp -d)
+          base=https://download.blender.org/release/Blender4.3
+          curl --retry 3 -fsSL "$base/blender-4.3.2-linux-x64.tar.xz" -o "$work/blender-4.3.2-linux-x64.tar.xz"
+          curl --retry 3 -fsSL "$base/blender-4.3.2.sha256" -o "$work/blender-4.3.2.sha256"
+          (cd "$work" && awk '$2=="blender-4.3.2-linux-x64.tar.xz"' blender-4.3.2.sha256 | sha256sum -c - && tar -xJf blender-4.3.2-linux-x64.tar.xz)
+          blender="$work/blender-4.3.2-linux-x64/blender"
+          "$blender" -b delivery/robin_full_with_dress.blend -Y -t 2 --python-exit-code 1 --python review_hair.py -- output
+          "$blender" -b output/robin_full_with_dress.blend -Y -t 2 --python-exit-code 1 --python-expr 'import bpy; s=bpy.context.scene; assert s.cycles.samples==40 and s.cycles.use_denoising and s.cycles.denoiser=="OPENIMAGEDENOISE"; assert len(s.objects["Robin | hair"].data.curves)==140554; assert s.objects["Robin | halter dress"].modifiers[0].object==s.objects["Human.rig"]'
+          cp output/robin_full_with_dress.blend delivery/
+          git -C delivery config user.name robin-render
+          git -C delivery config user.email robin-render@users.noreply.github.com
+          git -C delivery add robin_full_with_dress.blend
+          git -C delivery commit -m "Restore the Robin hair render quality from face-tune 124"
+          git -C delivery push origin HEAD:refs/heads/dress-files
