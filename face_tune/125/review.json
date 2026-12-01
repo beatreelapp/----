@@ -1,0 +1,27 @@
+{
+  "closest": "E",
+  "differences": [
+    "عمق الجمجمة خلفاً أكبر من المرجع",
+    "عظام الوجنتين أقل بروزاً وضبطاً",
+    "بروز الأنف يتطلب تعديلاً طفيفاً"
+  ],
+  "explanation": "النموذج E هو الأقرب للمرجع. يتطلب تعديلات بسيطة في عمق الجمجمة وزوايا الوجنتين والأنف لتطابق الحواف المرجعية.",
+  "values": {
+    "head-scale-depth": -0.15,
+    "cheek-bones": 0.2,
+    "nose-scale-depth": -0.1
+  },
+  "reasons": {
+    "head-scale-depth": "تقليل عمق الرأس للتطابق مع خط المرجع الأحادي",
+    "cheek-bones": "رفع عظام الوجنتين لتحسين هيكل الوجه الأنوثي",
+    "nose-scale-depth": "موازنة بروز الأنف مع التراكب المرجعي"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "head-scale-depth": -0.15,
+    "cheek-bones": 0.2,
+    "nose-scale-depth": -0.1
+  },
+  "values_rejected": {}
+}
