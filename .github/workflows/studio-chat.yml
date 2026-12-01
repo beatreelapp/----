@@ -8,7 +8,7 @@ permissions:
   packages: read
 jobs:
   reply:
-    if: github.event.repository.private && github.event.comment.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Robin Chat · ') && startsWith(github.event.comment.body, '{"kind":"robin-request",')
+    if: github.event.comment.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Robin Chat · ') && startsWith(github.event.comment.body, '{"kind":"robin-request",')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
