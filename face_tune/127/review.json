@@ -1,0 +1,27 @@
+{
+  "closest": "E",
+  "differences": [
+    "بروز وعمق الأنف في المنظر الجانبي",
+    "عرض الوجنتين مقارنة بالفك في المنظر الأمامي",
+    "استقامة وبروز خط الذقن"
+  ],
+  "explanation": "النموذج الحالي يبدي تقارباً متوسطاً مع المرجع، مع وجود فروقات طفيفة في منطقة الأنف، الوجنتين، وبروز الذقن تتطلب ضبطاً ناعماً.",
+  "values": {
+    "nose-scale-depth": -0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": 0.1
+  },
+  "reasons": {
+    "nose-scale-depth": "تقليل عمق الأنف لمحاكاة البروز الجانبي للمرجع",
+    "cheek-bones": "رفع بروز الوجنتين لمطابقة العرض الأمامي",
+    "chin-prominent": "تعديل بسيط لبروز الذقن لتطابق خط المحيط الجانبي"
+  },
+  "confidence": "medium",
+  "model": "gemini-3.6-flash",
+  "values_checked": {
+    "nose-scale-depth": -0.15,
+    "cheek-bones": 0.2,
+    "chin-prominent": 0.1
+  },
+  "values_rejected": {}
+}
