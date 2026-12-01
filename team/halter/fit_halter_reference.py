@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 
 def ease(value):
@@ -228,12 +229,57 @@ def fit_dress(dress, body):
         if offset > 0 or (fixed[index] and offset > -.018):
             fitted[index] += np.array(world_normal) * offset
 
-    print(f"Fitted the existing dress mesh: {len(coords)} vertices, {len(loops)} closed boundaries")
     if not np.isfinite(fitted).all() or not np.array_equal(fitted[coords[:, 2] < .98], coords[coords[:, 2] < .98]):
         raise ValueError("The fitting must be finite and preserve the skirt below the waist")
-    for vertex, position in zip(mesh.vertices, fitted):
-        vertex.co = position
-    mesh.update()
+
+    def update_mesh(positions):
+        for vertex, position in zip(mesh.vertices, positions):
+            vertex.co = position
+        mesh.update()
+        bpy.context.view_layer.update()
+
+    # Check the evaluated cloth, since solidification and subdivision
+    # can close the clearance left by the control mesh.
+    update_mesh(fitted)
+    active = np.flatnonzero((coords[:, 2] > 1.048) & (coords[:, 1] < -.061))
+    contact_count = 0
+    for _ in range(7):
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        evaluated = dress.evaluated_get(depsgraph)
+        crossing = {i for i, _ in BVHTree.FromObject(dress, depsgraph).overlap(body_tree)}
+        contact_vertices = set()
+        for index in crossing:
+            face = evaluated.data.polygons[index]
+            if 1.054 < face.center.z < 1.305 and face.center.y < -.073:
+                contact_vertices.update(face.vertices)
+        contact_count = len(contact_vertices)
+        if not contact_vertices:
+            break
+
+        controls = KDTree(len(active))
+        for index in active:
+            controls.insert(Vector(fitted[index]), int(index))
+        controls.balance()
+        correction = np.zeros_like(fitted)
+        magnitude = np.zeros(len(fitted))
+        for index in contact_vertices:
+            point = evaluated.data.vertices[index].co
+            location, normal, _, distance = body_tree.find_nearest(body_space @ point)
+            if location is None or distance > .025:
+                continue
+            outward = (normal_matrix @ normal).normalized()
+            gap = (point - body.matrix_world @ location).dot(outward)
+            shift = float(np.clip(.0020 - gap, .0005, .012))
+            for _, control, distance in controls.find_n(point, 5):
+                influence = shift * float(np.exp(-.5 * (distance / .009)**2))
+                if influence > magnitude[control]:
+                    correction[control] = np.array(outward) * influence
+                    magnitude[control] = influence
+        correction = .72 * correction + .65 * average(correction)
+        correction[coords[:, 2] < 1.045] = 0
+        fitted += correction
+        update_mesh(fitted)
+    print(f"Fitted {len(coords)} dress vertices and checked clearance at the bodice ({contact_count} contact vertices)")
 
 
 def main():
