@@ -28,6 +28,7 @@ def render(quality, status):
         if state.returncode==0:
             value = state.stdout.upper()
             if "ERROR" in value or "CANCEL" in value:
+                subprocess.run(["kaggle","kernels","logs",metadata["id"]],timeout=45)
                 raise RuntimeError("Kaggle render failed")
             if "COMPLETE" in value:
                 result = subprocess.run(["kaggle","kernels","output",metadata["id"],"-p",str(output),"-o"],timeout=120)

@@ -1,8 +1,6 @@
 name: Kaggle Robin wave preview
 on:
-  push:
-    branches: [robin-kaggle-wave-preview]
-    paths: ['.github/workflows/validate-wave.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
