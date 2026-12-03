@@ -761,6 +761,16 @@ if router_check:
     except OpenRouterError as error:
         router_health = error.health
     text, files = "", []
+elif request.get("worker") == "blender" and request.get("text", "").strip() in {"معاينة تلويح روبن", "فيديو تلويح روبن"}:
+    try:
+        from kaggle_wave import render
+        quality = "preview" if request["text"].strip().startswith("معاينة") else "full"
+        video = render(quality, status)
+        files = [send_file(video)]
+        text = "اكتمل فيديو ابتسامة روبن وتلويحها على Kaggle."
+    except Exception as error:
+        red("error", type(error).__name__)
+        text, files = "تعذّر رندر الفيديو على Kaggle. راجع سجل التشغيل.", []
 elif health_request:
     import health_check
     text, files = health_check.report(request), []
