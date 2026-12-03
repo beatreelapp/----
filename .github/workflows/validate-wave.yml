@@ -1,0 +1,29 @@
+name: Kaggle Robin wave preview
+on:
+  push:
+    branches: [robin-kaggle-wave-preview]
+    paths: ['.github/workflows/validate-wave.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            team
+            kaggle
+          persist-credentials: false
+      - run: python -m pip install 'kaggle>=1.8,<3' six
+      - name: Render and download MP4
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          PYTHONPATH=team python -c "from kaggle_wave import render; import shutil; shutil.copyfile(render('preview', print), 'Robin_Wave_Preview.mp4')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robin-wave-preview
+          path: Robin_Wave_Preview.mp4
+          if-no-files-found: error

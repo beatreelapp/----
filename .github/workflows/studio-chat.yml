@@ -29,7 +29,6 @@ jobs:
           ROBIN_RENDER_IMAGE: ghcr.io/beatreelapp/robin-render:4.3.2
           GH_TOKEN: ${{ github.token }}
           KAGGLE_API_TOKEN: ${{ contains(github.event.comment.body, 'تلويح روبن') && secrets.KAGGLE_API_TOKEN || '' }}
-          ROBIN_WAVE_MODEL_URL: ${{ vars.ROBIN_WAVE_MODEL_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ROBIN_CUSTOM_SERVERS: ${{ secrets.ROBIN_CUSTOM_SERVERS }}

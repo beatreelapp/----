@@ -10,14 +10,8 @@ def main():
     out = Path("/kaggle/working")
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        if MODEL_URL:
-            model = work/"robin.blend"
-            subprocess.run(["curl","-fsSL","--retry","3",MODEL_URL,"-o",str(model)],check=True)
-        else:
-            models = list(Path("/kaggle/input").rglob("Robin_Cherry_Soft_Hair.blend"))
-            if len(models) != 1:
-                raise RuntimeError("Expected one Robin_Cherry_Soft_Hair.blend in the attached dataset")
-            model = models[0]
+        model = work/"robin.blend"
+        subprocess.run(["curl","-fsSL","--retry","3",MODEL_URL,"-o",str(model)],check=True)
         if hashlib.sha256(model.read_bytes()).hexdigest() != MODEL_SHA:
             raise RuntimeError("Robin model checksum mismatch")
         url = "https://download.blender.org/release/Blender4.3/blender-4.3.2-linux-x64.tar.xz"

@@ -34,6 +34,20 @@ for t, lift, swing in [(0,0,0),(.23,1,-1),(.34,1,1),(.45,1,-1),(.56,1,1),(.68,1,
         bone.location = bone.bone.matrix_local.to_3x3().inverted() @ delta
         bone.keyframe_insert(data_path="location", frame=frame)
 
+# Keep the posed front strap outside the shoulder during the greeting.
+dress = bpy.data.objects["Robin | halter dress"]
+strap = dress.vertex_groups.new(name="Wave shoulder clearance")
+for vertex in dress.data.vertices:
+    x,y,z = vertex.co
+    if x < -.02 and z > 1.24:
+        strap.add([vertex.index], min(1., (z-1.24)/.04), "REPLACE")
+wrap = dress.modifiers.new("Posed shoulder clearance", "SHRINKWRAP")
+wrap.target = bpy.data.objects["Robin | MPFB body"]
+wrap.wrap_method = "NEAREST_SURFACEPOINT"
+wrap.wrap_mode = "OUTSIDE"
+wrap.offset = .003
+wrap.vertex_group = strap.name
+dress.modifiers.move(len(dress.modifiers)-1, 1)
 scene.frame_set(1)
 camera = scene.camera
 focus = Vector((-.10,-.02,1.19))
