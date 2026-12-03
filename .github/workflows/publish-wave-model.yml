@@ -1,0 +1,31 @@
+name: Publish approved Robin Blender model
+on:
+  push:
+    branches: [robin-wave-model-transfer]
+    paths: ['transfer/**']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: transfer
+      - name: Reconstruct and verify the approved model
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/beatreelapp/----/4e3fe0070cc6c5294dd0dbd061e8d91f54de2eda/robin_full_with_dress.blend -o "$RUNNER_TEMP/base.blend"
+          cd "$RUNNER_TEMP"
+          zstd -dc base.blend > base.raw
+          cat "$GITHUB_WORKSPACE"/transfer/p* > model.patch
+          zstd -d --long=29 --patch-from=base.raw model.patch -o model.raw
+          echo "3d082290517f721c1fa1324e89c70bc3b30c2bf836e7aa7185b97e3bdfabe8c1  model.raw" | sha256sum -c
+          zstd -3 model.raw -o Robin_Cherry_Soft_Hair.blend
+      - name: Publish downloadable Blender file on asset branch
+        run: |
+          git switch --orphan robin-wave-model
+          cp "$RUNNER_TEMP/Robin_Cherry_Soft_Hair.blend" .
+          git add --sparse Robin_Cherry_Soft_Hair.blend
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m "Publish approved Robin model for the Kaggle worker"
+          git push origin HEAD:refs/heads/robin-wave-model
