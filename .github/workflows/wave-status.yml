@@ -13,3 +13,14 @@ jobs:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           kaggle kernels status sahnouneothmane/robin-wave-47068117016-1 || kaggle kernels list --mine --page-size 8
+      - name: Recover completed preview
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          kaggle kernels output sahnouneothmane/robin-wave-47068117016-1 -p recovered -o
+          test -s recovered/robin.mp4
+          python -c "import json; assert json.load(open('recovered/receipt.json'))['run']=='47068117016-1'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Robin-Wave-Preview
+          path: recovered/robin.mp4
