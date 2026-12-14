@@ -1,0 +1,63 @@
+name: Convoy Team
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  team:
+    if: (github.actor == github.repository_owner && github.event.issue.title == 'الكورتاج | فريق التطوير' && !github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: team
+          path: host
+      - uses: actions/checkout@v4
+        with:
+          repository: beatreelapp/algeria-rooms
+          ref: main
+          path: game
+          sparse-checkout: team
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provider readiness
+        env:
+          READY: ${{ secrets.GEMINI_API_KEY != '' || secrets.GROQ_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' }}
+        run: echo "ready=$READY" >> "$GITHUB_ENV"
+      - name: No provider configured
+        if: env.ready == 'false'
+        run: echo "Local mode"
+      - run: cd game && python ../host/team/convoy_robin.py test
+      - if: github.event_name != 'push' && env.ready == 'true'
+        run: python -m pip install --quiet openhands-sdk==1.69.0
+      - if: github.event_name != 'push'
+        run: cd game && python ../host/team/convoy_robin.py chat
+        env:
+          OPENHANDS_SUPPRESS_BANNER: "1"
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - if: hashFiles('game/preview.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: convoy-preview
+          path: |
+            game/preview.html
+            game/proposed.html
+      - if: failure() && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh issue comment --repo "$GITHUB_REPOSITORY" "$N" --body "توقف التنفيذ. [راجع الفحص]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
