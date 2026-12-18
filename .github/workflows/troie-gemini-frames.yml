@@ -1,0 +1,54 @@
+name: Troie Gemini six-frame test
+# Same 6 frames as the SmolVLM test, one small Gemini request (no whole video upload).
+on:
+  push:
+    branches: [troie-smol-1218]
+    paths: [.github/workflows/troie-gemini-frames.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -q TikTokApi==7.3.6 imageio-ffmpeg
+      - name: Download and cut 6 frames
+        run: |
+          python -u - <<'PY'
+          import asyncio,shutil,logging,subprocess,imageio_ffmpeg
+          from TikTokApi import TikTokApi
+          logging.disable(logging.CRITICAL)
+          U='https://www.tiktok.com/@hamproject016/video/7698387876291071252'
+          async def get():
+              async with TikTokApi() as api:
+                  await api.create_sessions(num_sessions=1,sleep_after=3,executable_path=shutil.which('google-chrome'),override_browser_args=['--headless'])
+                  v=api.video(url=U)
+                  await v.info()
+                  open('v.mp4','wb').write(await v.bytes())
+          asyncio.run(get())
+          ff=imageio_ffmpeg.get_ffmpeg_exe()
+          for i,t in enumerate([18.5,96.0,130.0,142.0,152.0,200.0]):
+              subprocess.run([ff,'-v','error','-ss',str(t),'-i','v.mp4','-frames:v','1','-q:v','3','-vf','scale=540:-2',f'f{i}.jpg'],check=True)
+          print('CHECK frames ready')
+          PY
+      - name: Ask Gemini once about the 6 frames
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python -u - <<'PY'
+          import os,base64,json,urllib.request as web
+          Q=('These are 6 screenshots from a CapCut phone editing tutorial, in order (times 18.5s, 96s, 130s, 142s, 152s, 200s). '
+             'For each screenshot say: 1) which menu or panel is open, 2) which effect, transition or animation name is selected or shown, '
+             '3) any number shown (speed, zoom, duration, intensity). Answer as short lines, one per frame.')
+          parts=[{'text':Q}]
+          for i in range(6):
+              parts.append({'inline_data':{'mime_type':'image/jpeg','data':base64.b64encode(open(f'f{i}.jpg','rb').read()).decode()}})
+          body={'contents':[{'parts':parts}],'generationConfig':{'maxOutputTokens':1200}}
+          req=web.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',json.dumps(body).encode(),{'Content-Type':'application/json','x-goog-api-key':os.environ['KEY']})
+          with web.urlopen(req,timeout=120) as res: result=json.load(res)
+          answer=''.join(p.get('text','') for p in result['candidates'][0]['content']['parts'] if not p.get('thought'))
+          print('GEMINI\n'+answer)
+          PY
