@@ -1,0 +1,48 @@
+name: Troie direct link and search
+on:
+  push:
+    branches: [troie-pilot-1218]
+    paths: [.github/workflows/troie-direct.yml]
+permissions: {}
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          python3 -m pip install TikTokApi==7.3.6 imageio-ffmpeg==0.6.0
+          python3 -m playwright install chromium
+      - name: Test direct video and search separately
+        run: |
+          python3 -u - <<'PY'
+          import asyncio, logging, subprocess, imageio_ffmpeg
+          from TikTokApi import TikTokApi
+          logging.disable(logging.CRITICAL)
+          async def main():
+              async with TikTokApi() as api:
+                  await api.create_sessions(num_sessions=1,sleep_after=3)
+                  print('CHECK session ready')
+                  ok=False
+                  for url in ['https://www.tiktok.com/@davidteathercodes/video/7106686413101468970','https://www.tiktok.com/@scout2015/video/6718335390845095173']:
+                      try:
+                          v=api.video(url=url)
+                          info=await v.info()
+                          print('CHECK metadata', info.get('id'))
+                          clip=await v.bytes()
+                          print('CHECK media size',len(clip))
+                          if clip[4:8]!=b'ftyp': continue
+                          open('test.mp4','wb').write(clip)
+                          result=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-protocol_whitelist','file','-i','test.mp4','-frames:v','1','-f','framemd5','-'],capture_output=True,timeout=12)
+                          ok=result.returncode==0 and any(line.startswith(b'0,') for line in result.stdout.splitlines())
+                          print('CHECK frame decoded',ok)
+                          if ok: break
+                      except Exception as e: print('CHECK direct',type(e).__name__)
+                  count=0
+                  try:
+                      data=await api.make_request(url='https://www.tiktok.com/api/search/item/full/',params=dict(keyword='CapCut tutorial',count=5,cursor=0,source='search_video'),retries=1)
+                      count=sum(1 for v in data.get('item_list') or [] if str(v.get('id')).isdigit())
+                      print('CHECK search results',count)
+                  except Exception as e: print('CHECK search',type(e).__name__)
+                  if not (ok and count): raise SystemExit(1)
+          asyncio.run(main())
+          PY
