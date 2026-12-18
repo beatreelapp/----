@@ -1,0 +1,25 @@
+name: Troie matching test
+on:
+  push:
+    branches: [troie-smol-1218]
+    paths: [.github/workflows/troie-match-anime.yml]
+permissions: {}
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 -I -S - <<'PY'
+          import os,json,urllib.request as web
+          Q="Offline BeatReel matching test. No execution. Return one line per target: best exact candidate name or NONE | exact/partial/missing | missing behavior. Only use available choices. No shader edits. Targets and choices:\nCross Shake intro 0.3s: Shake (beat XY random), Hard shake (stronger), Camera kick.\nRipple speed 100 twist 75 to zero ease out: Ripple (radial waves fixed speed), Wave, Shockwave.\nNegative Effect intensity 100: Invert (1-rgb), Invert flash, Black & white.\nOblique Blur transition: [[\"TangentMotionBlur\",\"The outgoing image is flung away along a curve with motion blur\"],[\"WhipPan\",\"A fast camera pan that streaks both images with motion blur, the incoming one arriving from the opposite side\"],[\"CameraShake\",\"The camera jolts violently in random directions, with motion blur and color fringes along each jolt; the cut happens at the peak of the shak\"]]. WhipPan horizontal only.\nOblique Blur effect animated diagonal 100 to 0 cubic out: Motion blur horizontal, Vertical blur, Zoom blur.\nFlash In / Out speed curve, Reverse, keyframed Zoom 130 Y50: available only constant positive speed and timed effects, no keyframe commands.\nBeat split, duplicate, replace photos: available split_beats, copy, add via picker."
+          body={'contents':[{'parts':[{'text':Q}]}],'generationConfig':{'maxOutputTokens':1400}}
+          req=web.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',json.dumps(body).encode(),{'Content-Type':'application/json','x-goog-api-key':os.environ['KEY']})
+          with web.urlopen(req,timeout=100) as res: result=json.load(res)
+          answer=''.join(p.get('text','') for p in result['candidates'][0]['content']['parts'] if not p.get('thought'))
+          print(result['candidates'][0].get('finishReason'))
+          print('GEMINI\n'+answer)
+          PY
+
