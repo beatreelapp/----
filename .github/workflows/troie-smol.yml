@@ -40,7 +40,7 @@ jobs:
           python -u - <<'PY'
           import subprocess,time,torch,imageio_ffmpeg
           from PIL import Image
-          from transformers import AutoProcessor, AutoModelForVision2Seq
+          from transformers import AutoProcessor, AutoModelForImageTextToText as AutoModelForVision2Seq
           ff=imageio_ffmpeg.get_ffmpeg_exe()
           M='HuggingFaceTB/SmolVLM-256M-Instruct'
           proc=AutoProcessor.from_pretrained(M)
