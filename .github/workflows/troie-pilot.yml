@@ -1,0 +1,52 @@
+name: Troie pilot
+on:
+  push:
+    branches: [troie-pilot-1218]
+    paths: [.github/workflows/troie-pilot.yml]
+permissions: {}
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 -m pip install imageio-ffmpeg==0.6.0
+          "$(python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" -loglevel error -f lavfi -i color=red:s=320x240:d=2 -f lavfi -i color=blue:s=320x240:d=2 -f lavfi -i sine=duration=4 -filter_complex "[0:v][1:v]concat=n=2:v=1:a=0[v]" -map "[v]" -map 2:a -c:v libx264 -c:a aac sample.mp4
+      - name: Check free NVIDIA video understanding
+        env:
+          KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, base64, urllib.request as web
+          if not os.getenv('KEY'): raise SystemExit('Missing OpenRouter key')
+          video = 'data:video/mp4;base64,'+base64.b64encode(open('sample.mp4','rb').read()).decode()
+          parts=[dict(type='text',text='Name the first and second solid colors in order in English. Then describe audio if audible.'),dict(type='video_url',video_url=dict(url=video))]
+          body=dict(model='nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',messages=[dict(role='user',content=parts)],max_tokens=512)
+          req=web.Request('https://openrouter.ai/api/v1/chat/completions',json.dumps(body).encode(),{'Authorization':'Bearer '+os.environ['KEY'],'Content-Type':'application/json'})
+          result=json.load(web.urlopen(req,timeout=100))
+          answer=result['choices'][0]['message']['content'].lower()
+          print('Response:',repr(answer[:250]))
+          assert 0<=answer.find('red')<answer.find('blue')
+          PY
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 -m pip install TikTokApi==7.3.6
+          python3 -m playwright install chromium
+      - name: Search public TikTok videos
+        run: |
+          python3 - <<'PY'
+          import asyncio, logging
+          from TikTokApi import TikTokApi
+          logging.disable(logging.CRITICAL)
+          async def main():
+              async with TikTokApi() as api:
+                  await api.create_sessions(num_sessions=1,sleep_after=3)
+                  data=await api.make_request(url='https://www.tiktok.com/api/search/item/full/',params=dict(keyword='CapCut tutorial',count=5,cursor=0,source='search_video'),retries=1)
+                  ids=[str(v['id']) for v in data.get('item_list') or [] if str(v.get('id')).isdigit()]
+                  print('Video IDs:',ids[:5])
+                  if not ids: raise SystemExit('No videos returned')
+          asyncio.run(main())
+          PY
