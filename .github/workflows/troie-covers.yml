@@ -34,7 +34,7 @@ jobs:
                               if re.fullmatch(r'https://www\.tiktok\.com/@[\w.-]+/video/\d+',u):
                                   candidates[u]=d.lower()
                           print('CHECK links',term,len(candidates))
-                          if len(candidates)>=24: break
+                          if len(candidates)>=12: break
                       except Exception as e: print('CHECK lookup',type(e).__name__)
                   import json,base64
                   def score(u):
@@ -71,7 +71,10 @@ jobs:
               with web.urlopen(req,timeout=95) as res: result=json.load(res)
               answer=''.join(p.get('text','') for p in result['candidates'][0]['content']['parts'] if not p.get('thought'))
               print('CHECK analysis',repr(answer[:2500]))
-              return json.loads(answer)
+              value=json.loads(answer)
+              if isinstance(value,list):
+                  return value[0] if value and isinstance(value[0],dict) else {'ranked':value}
+              return value
           items=json.load(open('covers.json'))
           parts=[]
           for i,(u,data) in enumerate(items,1):
