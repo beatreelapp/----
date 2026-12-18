@@ -1,0 +1,310 @@
+[
+  {
+    "clip": "clip 1",
+    "keyframes": [
+      {
+        "tool": "Speed",
+        "property": "speed_curve",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "flash in",
+        "source": "voice 00:13–00:24"
+      },
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": 130,
+        "ease": "cubic out",
+        "source": "voice + screen 00:24–00:35"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": 50,
+        "ease": "cubic out",
+        "source": "voice + screen 00:24–00:35"
+      }
+    ]
+  },
+  {
+    "clip": "clip 1 duplicate / reverse",
+    "keyframes": [
+      {
+        "tool": "Speed",
+        "property": "speed_curve",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "flash out",
+        "source": "voice 00:35–00:46; screen 00:38 inconclusive"
+      },
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "cubic in",
+        "source": "voice + screen 00:35–00:46; endpoints not restated"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "cubic in",
+        "source": "voice + screen 00:35–00:46; endpoints not restated"
+      }
+    ]
+  },
+  {
+    "clip": "next two clips",
+    "keyframes": [
+      {
+        "tool": "Speed",
+        "property": "speed_curve",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "flash in",
+        "source": "voice 00:46–00:51 repeat clip 1 / voice 00:13–00:24"
+      },
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": 130,
+        "ease": "cubic out",
+        "source": "voice 00:46–00:51 repeat clip 1 / voice + screen 00:24–00:35"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": 50,
+        "ease": "cubic out",
+        "source": "voice 00:46–00:51 repeat clip 1 / voice + screen 00:24–00:35"
+      }
+    ]
+  },
+  {
+    "clip": "beat 4 / manga 1–4",
+    "keyframes": [
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": 130,
+        "ease": null,
+        "source": "voice + screen 00:51–01:12; last keyframe at 0.1s"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": null,
+        "source": "screen 01:03–01:06 unconfirmed"
+      }
+    ]
+  },
+  {
+    "clip": "beat 5 / first clip",
+    "keyframes": [
+      {
+        "tool": "Speed",
+        "property": "speed_curve",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "flash in",
+        "source": "voice 01:12–01:33 repeat first curve"
+      },
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": 130,
+        "end": null,
+        "ease": "cubic out",
+        "source": "voice + screen 01:12–01:33"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": 50,
+        "end": null,
+        "ease": "cubic out",
+        "source": "voice + screen 01:12–01:33"
+      }
+    ]
+  },
+  {
+    "clip": "beat 5 / reverse",
+    "keyframes": [
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "cubic in",
+        "source": "voice 01:33–01:47"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "cubic in",
+        "source": "voice 01:33–01:47"
+      }
+    ]
+  },
+  {
+    "clip": "clip 5",
+    "keyframes": [
+      {
+        "tool": "Speed",
+        "property": "speed_curve",
+        "time_s": 0,
+        "start": null,
+        "end": null,
+        "ease": "flash in",
+        "source": "voice 01:33–01:47 repeat clip 1 / voice 00:13–00:24"
+      },
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": null,
+        "end": 130,
+        "ease": "cubic out",
+        "source": "voice 01:33–01:47 repeat clip 1 / voice + screen 00:24–00:35"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": null,
+        "end": 50,
+        "ease": "cubic out",
+        "source": "voice 01:33–01:47 repeat clip 1 / voice + screen 00:24–00:35"
+      }
+    ]
+  },
+  {
+    "clip": "beat 7 / manga 1–8",
+    "keyframes": [
+      {
+        "tool": "Transform",
+        "property": "zoom",
+        "time_s": 0,
+        "start": 130,
+        "end": null,
+        "ease": null,
+        "source": "voice 01:47–02:08"
+      },
+      {
+        "tool": "Transform",
+        "property": "y_position",
+        "time_s": 0,
+        "start": 50,
+        "end": null,
+        "ease": null,
+        "source": "voice 01:47–02:08"
+      }
+    ]
+  },
+  {
+    "clip": "all videos / Cross Shake",
+    "keyframes": [
+      {
+        "tool": "Animations",
+        "property": "duration_s",
+        "time_s": 0,
+        "start": 0.3,
+        "end": null,
+        "ease": null,
+        "source": "screen 02:08–02:20; In preset"
+      }
+    ]
+  },
+  {
+    "clip": "first cut / Oblique Blur",
+    "keyframes": [
+      {
+        "tool": "Transitions",
+        "property": "duration_s",
+        "time_s": null,
+        "start": null,
+        "end": null,
+        "ease": null,
+        "source": "voice + screen 02:20–02:26; default"
+      }
+    ]
+  },
+  {
+    "clip": "Ripple / each effect segment",
+    "keyframes": [
+      {
+        "tool": "Effects",
+        "property": "speed",
+        "time_s": 0,
+        "start": 100,
+        "end": 0,
+        "ease": "ease out",
+        "source": "voice + screen 02:31–02:52"
+      },
+      {
+        "tool": "Effects",
+        "property": "twist",
+        "time_s": 0,
+        "start": 75,
+        "end": 0,
+        "ease": "ease out",
+        "source": "voice + screen 02:31–02:52"
+      }
+    ]
+  },
+  {
+    "clip": "Oblique Blur / each effect segment",
+    "keyframes": [
+      {
+        "tool": "Effects",
+        "property": "blur",
+        "time_s": 0,
+        "start": 100,
+        "end": 0,
+        "ease": "cubic out",
+        "source": "voice + screen 02:52–03:08"
+      }
+    ]
+  },
+  {
+    "clip": "Negative Effect / even manga images",
+    "keyframes": [
+      {
+        "tool": "Filters",
+        "property": "intensity",
+        "time_s": 0,
+        "start": 100,
+        "end": null,
+        "ease": null,
+        "source": "screen 03:18–03:22 / voice 03:14–03:36; static"
+      }
+    ]
+  }
+]
