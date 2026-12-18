@@ -1,0 +1,94 @@
+name: Troie read without Gemini
+# Reads one CapCut tutorial WITHOUT Gemini: Whisper writes what the voice says (with times),
+# OCR reads the words and numbers on the screen (button names, panel values like 132%, 0.1s, timecodes).
+# Test video: the strongest one found by troie-fresh (hamproject016, 353k likes).
+on:
+  push:
+    branches: [troie-fresh-1218]
+    paths: [.github/workflows/troie-read.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -q TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
+      - name: Download the tutorial
+        run: |
+          python -u - <<'PY'
+          import asyncio,shutil,logging
+          from TikTokApi import TikTokApi
+          logging.disable(logging.CRITICAL)
+          U='https://www.tiktok.com/@hamproject016/video/7698387876291071252'
+          async def get():
+              async with TikTokApi() as api:
+                  await api.create_sessions(num_sessions=1,sleep_after=3,executable_path=shutil.which('google-chrome'),override_browser_args=['--headless'])
+                  v=api.video(url=U)
+                  m=await v.info()
+                  b=await v.bytes()
+                  open('v.mp4','wb').write(b)
+                  print('CHECK video',len(b),'bytes',(m.get('video') or {}).get('duration'),'s',(m.get('video') or {}).get('width'),'x',(m.get('video') or {}).get('height'))
+          asyncio.run(get())
+          PY
+      - name: Voice to text (Whisper, on the server, no Gemini)
+        run: |
+          python -u - <<'PY'
+          import json,time
+          from faster_whisper import WhisperModel
+          t0=time.time()
+          m=WhisperModel('small',device='cpu',compute_type='int8')
+          segs,info=m.transcribe('v.mp4',word_timestamps=False,vad_filter=True)
+          out=[]
+          for s in segs:
+              out.append(dict(a=round(s.start,1),b=round(s.end,1),text=s.text.strip()))
+              print('VOICE %6.1f-%6.1f %s'%(s.start,s.end,s.text.strip()))
+          json.dump(out,open('voice.json','w'))
+          print('CHECK voice',info.language,round(info.language_probability,2),len(out),'parts in',round(time.time()-t0),'s')
+          PY
+      - name: Screen to text (OCR, no Gemini)
+        run: |
+          python -u - <<'PY'
+          import os,glob,json,re,time,subprocess
+          import numpy as np
+          from PIL import Image
+          import imageio_ffmpeg
+          from rapidocr_onnxruntime import RapidOCR
+          t0=time.time()
+          os.makedirs('fr',exist_ok=True)
+          subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-i','v.mp4','-vf','fps=2','-q:v','2','fr/%05d.jpg'],check=True)
+          files=sorted(glob.glob('fr/*.jpg'))
+          print('CHECK frames',len(files),Image.open(files[0]).size)
+          eng=RapidOCR()
+          prev=set();rows=[];last=None;done=0
+          for i,f in enumerate(files):
+              t=round(i/2,1)
+              small=np.asarray(Image.open(f).convert('L').resize((90,160)),dtype=np.int16)
+              if last is not None and np.abs(small-last).mean()<1.2: continue
+              last=small;done+=1
+              res,_=eng(f)
+              lines=[(int(b[0][1]),str(txt).strip()) for b,txt,sc in (res or []) if float(sc)>.6 and str(txt).strip()]
+              now=set(x for _,x in lines)
+              new=[x for y,x in sorted(lines) if x not in prev]
+              prev=now
+              if new:
+                  rows.append(dict(t=t,new=new))
+                  print('SCREEN %6.1fs | %s'%(t,' | '.join(new)[:500]))
+          json.dump(rows,open('screen.json','w'))
+          print('CHECK ocr frames read',done,'of',len(files),'in',round(time.time()-t0),'s')
+          pat=re.compile(r'(?<![\w.])(\d+(?:[.,]\d+)?\s?(?:%|s|x|°)(?![\w])|\d{1,2}:\d{2})')
+          for r in rows:
+              for x in r['new']:
+                  for n in pat.findall(x): print('NUMBER %6.1fs %-8s in "%s"'%(r['t'],n,x[:70]))
+          PY
+      - name: One timeline (voice + screen)
+        run: |
+          python -u - <<'PY'
+          import json
+          ev=[(v['a'],'SAY ',v['text']) for v in json.load(open('voice.json'))]
+          ev+=[(r['t'],'SEE ',' | '.join(r['new'])[:300]) for r in json.load(open('screen.json'))]
+          for t,k,x in sorted(ev,key=lambda e:(e[0],e[1])): print('LINE %6.1fs %s %s'%(t,k,x))
+          PY
