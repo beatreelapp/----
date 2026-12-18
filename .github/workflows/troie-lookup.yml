@@ -1,0 +1,41 @@
+name: Troie public keyword lookup
+on:
+  push:
+    branches: [troie-pilot-1218]
+    paths: [.github/workflows/troie-lookup.yml]
+permissions: {}
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: python3 -m pip install playwright
+      - run: |
+          python3 -u - <<'PY'
+          import re, shutil
+          from urllib.parse import quote
+          from playwright.sync_api import sync_playwright
+          def lookup(words):
+              with sync_playwright() as p:
+                  browser=p.chromium.launch(executable_path=shutil.which("google-chrome"))
+                  page=browser.new_page()
+                  for path in ['discover/'+words.lower().replace(' ','-'),'tag/'+words.lower().replace(' ',''),'search?q='+quote(words)]:
+                      try:
+                          response=page.goto('https://www.tiktok.com/'+path,wait_until='domcontentloaded',timeout=20000)
+                          print('CHECK page',path,response.status)
+                          page.locator('a[href*="/video/"]').first.wait_for(state='attached',timeout=9000)
+                      except Exception as e: print('CHECK wait',type(e).__name__)
+                      text=page.locator('body').inner_text(timeout=5000)
+                      print('CHECK visible',repr(text[:140]))
+                      if 'verify to continue' in text.lower(): break
+                      hits={}
+                      for a in page.locator('a[href*="/video/"]').evaluate_all('els=>els.map(a=>[a.href,a.querySelector("img")?.alt||a.innerText])'):
+                          if re.fullmatch(r'https://www\.tiktok\.com/@[\w.-]+/video/\d+',a[0].split('?')[0]):
+                              hits[a[0].split('?')[0]]=a[1][:200]
+                      print('CHECK links',len(hits))
+                      matches=[(u,t) for u,t in hits.items() if 'capcut' in t.lower() and 'tuto' in t.lower()]
+                      for u,t in matches[:2]: print('CHECK match',u,repr(t))
+                      if matches: return True
+                  return False
+          if not lookup('CapCut tutorial'): raise SystemExit(1)
+          PY
