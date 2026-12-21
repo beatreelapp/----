@@ -31,3 +31,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TROIE_READ: '4'
+          TROIE_DETAILS: '90'
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
