@@ -218,7 +218,7 @@ def read_one(req):
 # ---------- the scout (automatic search, his 'wide net' + cheap filters + fingerprints), then read the best few ----------
 GENERIC = {'fyp', 'foryou', 'foryoupage', 'viral', 'capcut', 'edit', 'edits', 'trend', 'trending', 'tiktok', 'xyzbca', 'fy', 'tutorial',
            'capcuttutorial', 'tuto', 'edittutorial', 'capcutedit', 'foru', 'explore', 'capcuttutorials', 'tutorialcapcut', 'editing', 'editor', 'capcutpioneer', 'capcut_edit', 'videoediting',
-           'capcutediting', 'edittutorialcapcut', 'editingtutorial', 'tutorials', 'capcuttips', 'fypシ', 'parati'}
+           'capcutediting', 'edittutorialcapcut', 'editingtutorial', 'tutorials', 'capcuttips', 'fypシ', 'parati', 'trendedit', 'edittrend', 'capcuttrend'}
 TAGS = ['capcuttutorial', 'edittutorial', 'capcutedit', 'tutorialcapcut', 'capcuttutorials', 'edittutorialcapcut', 'editingtutorial',
         'velocityedit', 'animeedit', 'footballedit', 'movieedit', 'capcuttips']
 TERMS = ['capcut-edit-tutorial', 'capcut-anime-edit-tutorial', 'anime-edit-tutorial', 'velocity-edit-tutorial-capcut', 'football-edit-tutorial',
@@ -235,13 +235,114 @@ def find_issue():
     return gh('POST', '/issues', {'title': 'Troie · recettes', 'body': 'Troie requests and recipes.'})['number']
 
 
+STOP = set('the a an and or of to in on for with my your this that is are how make edit edits video videos tutorial tuto part new trend trending'
+           ' viral like follow comment share capcut fyp foryou de la le les et du des un une el los para con en por que'
+           ' you hope find useful more tutorials free style hard how this these here was'.split())
+TECH = set('velocity shake transition transitions intro outro flash zoom blur glow capcutphoto 3d slowmo smooth'.split())  # techniques, not trend names
+NOSONG = re.compile(r'original sound|son original|sonido original|suara asli|som original|оригинальный|原声|オリジナル', re.I)
+
+
+def clues(x):
+    """the suspects of one video: hashtags that are not generic, words of the text, the song"""
+    tags = {t.lower() for t in x.get('hashtags') or [] if t and t.lower() not in GENERIC and t.lower() not in STOP}
+    words = {w for w in re.findall(r"[^\W\d_][\w']{2,}", (x.get('desc') or '').lower()) if w not in STOP and w not in GENERIC}
+    words -= {w for w in words if any(w in t for t in tags)}
+    mu = x.get('music') or ''
+    song = '' if not mu or NOSONG.search(mu) else mu.strip()
+    return tags, words, song
+
+
+def gem(prompt):
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    if not key:
+        return None
+    for model in ('gemini-3.1-flash-lite', 'gemini-3.5-flash'):
+        try:
+            body = {'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': 4000,
+                                                                                    'thinkingConfig': {'thinkingLevel': 'low'}}}
+            rq = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, data=json.dumps(body).encode(),
+                                        headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
+            j = json.load(urllib.request.urlopen(rq, timeout=60))
+            return json.loads(j['candidates'][0]['content']['parts'][0]['text'])
+        except Exception as e:
+            print('GEMINI', model, str(e)[:150])
+    return None
+
+
+def named(desc):
+    d = desc or ''
+    m = re.search(r"[‘'\"“]([^’'\"”“]{3,40})[’'\"”“]", d)
+    if m:
+        return m.group(1).strip()
+    m = re.search(r"([^|()\n#!.,:]{3,60}?)\s+(?:dance\s+|edit\s+|anime\s+)?trend\b", d, re.I)
+    if m:
+        w = [z for z in m.group(1).split() if z.lower() not in STOP and z.lower() not in GENERIC and z.lower() not in ('viral', 'anime', 'tutorial')]
+        return ' '.join(w[-4:]) if w else ''
+    return ''
+
+
+def name_trends(items, history):
+    """the detective: a word written by several creators who do not know each other = the trend's name.
+    Evidence: text + hashtags + song, counted across creators (this round + earlier rounds); Gemini only reads the meaning."""
+    pool = {x['vid']: x for x in history}
+    pool.update({x['vid']: x for x in items})
+    by = {}
+    for x in pool.values():
+        t, w, song = clues(x)
+        for k in t | w | ({song.lower()} if song else set()):
+            by.setdefault(k, set()).add(x.get('author') or '')
+    strong = sorted(((k, len(a)) for k, a in by.items() if len(a) >= 2), key=lambda z: -z[1])[:40]
+    print('SUSPECTS', strong[:15])
+    ai = gem("""You name TikTok edit trends. Each item is a CapCut tutorial (text written by its creator, hashtags, song).
+Find the name people use for the trend it teaches: the most famous of a song title, a character/person, or a special trend name.
+Ignore generic words (capcut, edit, tutorial, fyp, anime, velocity, transition...). Words used by several different creators are strong evidence.
+Answer JSON only: [{"i":index,"name":"short trend name or empty if unknown","kind":"song|character|special|unknown","why":"the words that prove it","conf":0-100}]
+Words written by several creators (word, number of creators): %s
+Items: %s""" % (json.dumps(strong, ensure_ascii=False),
+                json.dumps([{'i': i, 'text': x.get('desc'), 'hashtags': x.get('hashtags'), 'song': clues(x)[2]} for i, x in enumerate(items)], ensure_ascii=False)))
+    got = {}
+    if isinstance(ai, list):
+        for a in ai:
+            try:
+                got[int(a.get('i'))] = a
+            except Exception:
+                pass
+    fam = {}
+    for i, x in enumerate(items):
+        t, w, song = clues(x)
+        a = got.get(i) or {}
+        name = (a.get('name') or '').strip()
+        if name:
+            tr = {'name': name[:40], 'kind': a.get('kind') or 'unknown', 'why': (a.get('why') or '')[:120], 'conf': int(a.get('conf') or 0), 'by': 'ai'}
+        elif named(x.get('desc')):  # no AI answer: a name the creator put in quotes, or the words before 'trend'
+            tr = {'name': named(x.get('desc')), 'kind': 'special', 'why': 'written by the creator', 'conf': 60, 'by': 'text'}
+        else:  # the word most creators wrote
+            best = max(((k, len(by.get(k, ()))) for k in t | w | ({song.lower()} if song else set())), key=lambda z: z[1], default=(None, 0))
+            if not best[0] or best[1] < 2:
+                continue
+            tr = {'name': best[0], 'kind': 'unknown', 'why': 'written by %d creators' % best[1], 'conf': min(90, 25 * best[1]), 'by': 'count'}
+        words = {z for z in re.findall(r'\w+', tr['name'].lower()) if len(z) > 2}
+        tr['creators'] = len(set().union(*[by.get(z, set()) for z in words])) if words else 1
+        x['trend'] = tr
+        fk = tr['name'].lower()
+        fk = next((k for k in fam if min(k, fk, key=len) not in TECH and len(k) >= 4 and len(fk) >= 4 and (k in fk or fk in k)), fk)  # 'imitadora funk' = 'imitadora funk velocity'
+        f = fam.setdefault(fk, {'name': tr['name'], 'kind': tr['kind'], 'videos': [], 'authors': set(), 'likes': 0})
+        f['videos'].append(x['vid'])
+        f['authors'].add(x.get('author'))
+        f['likes'] += x.get('likes') or 0
+    out = [{'name': f['name'], 'kind': f['kind'], 'videos': f['videos'], 'creators': len(f['authors']), 'likes': f['likes']} for f in fam.values()]
+    out.sort(key=lambda f: (-f['creators'], -f['likes']))
+    print('TRENDS', [(f['name'], f['creators']) for f in out[:10]])
+    return out[:20]
+
+
 def scout(max_read=3):
     global STATE, CID
     rid = int(time.time() * 1000)
     STATE = {'kind': 'troie-result', 'id': rid, 'mode': 'scout', 'auto': True, 'name': '🤖 جولة بحث', 'status': 'working', 'step': 'download', 'started': int(time.time())}
     CID = None
     say()
-    done_ids = set()
+    done_ids, old = set(), {}
     try:
         for p in range(1, 40):
             b = gh('GET', '/issues/%d/comments?per_page=100&page=%d' % (ISSUE, p))
@@ -252,6 +353,10 @@ def scout(max_read=3):
                     continue
                 if j.get('vid'):
                     done_ids.add(str(j['vid']))
+                if j.get('mode') == 'scout':
+                    for x in j.get('top') or []:
+                        if x.get('vid') and str(x['vid']) not in old:
+                            old[str(x['vid'])] = x
             if len(b) < 100:
                 break
     except Exception as e:
@@ -331,7 +436,7 @@ def scout(max_read=3):
             pre.append((days, u, src))
     pre.sort()
     print('PRE', len(links), 'links', len(pre), 'recent')
-    for days, u, src in pre[:45]:
+    for days, u, src in pre[:int(os.environ.get('TROIE_DETAILS') or 45)]:
         try:
             r = subprocess.run(['yt-dlp', '-J', '--no-warnings', u], capture_output=True, text=True, timeout=60)
             j = json.loads(r.stdout) if r.returncode == 0 else None
@@ -367,10 +472,12 @@ def scout(max_read=3):
             continue
         cands[key] = item
     kept = sorted(cands.values(), key=lambda x: (x['tutorial'], x['likes'] / max(1.0, x['days'] or 1.0)), reverse=True)
-    say(found=len(found), kept=len(kept), top=kept[:25], status='done', step='done', ended=int(time.time()))
+    say(found=len(found), kept=len(kept), step='naming')
+    trends = name_trends(kept[:40], list(old.values()))
+    say(found=len(found), kept=len(kept), top=kept[:40], trends=trends, status='done', step='done', ended=int(time.time()))
     print('SCOUT found', len(found), 'kept', len(kept))
     for x in kept[:max_read]:
-        name = next((t for t in x['hashtags'] if t and t.lower() not in GENERIC), x['author'])
+        name = (x.get('trend') or {}).get('name') or next((t for t in x['hashtags'] if t and t.lower() not in GENERIC), x['author'])
         try:
             read_one({'id': int(time.time() * 1000), 'url': x['url'], 'name': name, 'auto': True, 'vid': x['vid']})
         except SystemExit:
