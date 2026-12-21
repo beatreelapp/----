@@ -220,6 +220,9 @@ GENERIC = {'fyp', 'foryou', 'foryoupage', 'viral', 'capcut', 'edit', 'edits', 't
            'capcuttutorial', 'tuto', 'edittutorial', 'capcutedit', 'foru', 'explore', 'capcuttutorials', 'tutorialcapcut', 'editing', 'editor'}
 TAGS = ['capcuttutorial', 'edittutorial', 'capcutedit', 'tutorialcapcut', 'capcuttutorials', 'edittutorialcapcut', 'editingtutorial',
         'velocityedit', 'animeedit', 'footballedit', 'movieedit', 'capcuttips']
+TERMS = ['capcut-edit-tutorial', 'capcut-anime-edit-tutorial', 'anime-edit-tutorial', 'velocity-edit-tutorial-capcut', 'football-edit-tutorial',
+         'movie-edit-tutorial', 'capcut-tutorial-edit', 'edit-tutorial-capcut-trend', 'capcut-shake-tutorial', 'capcut-transition-tutorial']
+CREATORS = ['hamproject016', 'kyhfx', 'demonslayereditz_1']  # the best tutorial makers found so far (no limit per creator)
 BAD = re.compile(r'template|link in bio|lien en bio|plantilla|قالب', re.I)
 
 
@@ -273,6 +276,75 @@ def scout(max_read=3):
         asyncio.run(collect())
     except Exception as e:
         print('collect failed', e)
+    # door 2: TikTok /discover pages in a real browser (worked in troie-fresh), door 3: yt-dlp on the best tutorial creators
+    links = {}
+
+    async def discover():
+        from playwright.async_api import async_playwright
+        async with async_playwright() as p:
+            br = await p.chromium.launch(executable_path=shutil.which('google-chrome'))
+            pg = await br.new_page()
+            for term in TERMS:
+                try:
+                    await pg.goto('https://www.tiktok.com/discover/' + term, wait_until='domcontentloaded', timeout=20000)
+                    loc = pg.locator('a[href*="/video/"]')
+                    await loc.first.wait_for(state='attached', timeout=8000)
+                    rows = await loc.evaluate_all('els=>els.map(a=>[a.href,a.querySelector("img")?.alt||a.innerText||""])')
+                except Exception as e:
+                    print('DISCOVER', term, 'failed', type(e).__name__)
+                    continue
+                n = 0
+                for u, alt in rows:
+                    u = u.split('?')[0]
+                    if re.fullmatch(r'https://www\.tiktok\.com/@[\w.-]+/video/\d+', u) and u not in links:
+                        links[u] = ('discover:' + term, alt)
+                        n += 1
+                print('DISCOVER', term, len(rows), 'new', n)
+            await br.close()
+    try:
+        asyncio.run(discover())
+    except Exception as e:
+        print('discover failed', e)
+    for cr in CREATORS:
+        try:
+            r = subprocess.run(['yt-dlp', '--flat-playlist', '--playlist-end', '12', '-J', 'https://www.tiktok.com/@' + cr], capture_output=True, text=True, timeout=90)
+            ents = (json.loads(r.stdout).get('entries') or []) if r.returncode == 0 else []
+        except Exception as e:
+            ents = []
+            print('CREATOR', cr, 'failed', str(e)[:100])
+        n = 0
+        for e in ents:
+            u = e.get('url') or e.get('webpage_url') or ''
+            if '/video/' in u:
+                links.setdefault(u.split('?')[0], ('creator:' + cr, e.get('title') or ''))
+                n += 1
+        print('CREATOR', cr, n)
+    # cheap filters BEFORE asking for details: age from the video id, no template words
+    pre = []
+    for u, (src, alt) in links.items():
+        vid = u.rsplit('/', 1)[-1]
+        if vid in done_ids or BAD.search(alt or ''):
+            continue
+        days = (time.time() - (int(vid) >> 32)) / 86400
+        if days <= 150:
+            pre.append((days, u, src))
+    pre.sort()
+    print('PRE', len(links), 'links', len(pre), 'recent')
+    for days, u, src in pre[:45]:
+        try:
+            r = subprocess.run(['yt-dlp', '-J', '--no-warnings', u], capture_output=True, text=True, timeout=60)
+            j = json.loads(r.stdout) if r.returncode == 0 else None
+        except Exception:
+            j = None
+        if not j:
+            continue
+        desc = j.get('description') or ''
+        found.append((src, {'id': j.get('id'), 'desc': desc, 'createTime': j.get('timestamp'),
+                            'stats': {'diggCount': j.get('like_count'), 'playCount': j.get('view_count')},
+                            'video': {'duration': j.get('duration')}, 'author': {'uniqueId': j.get('uploader') or u.split('/@')[1].split('/')[0]},
+                            'music': {'id': j.get('track') or j.get('artist'), 'title': j.get('track')},
+                            'textExtra': [{'hashtagName': t} for t in re.findall(r'#(\w+)', desc)]}))
+    STATE['doors'] = {'tiktokapi': sum(1 for t, _ in found if not ':' in t), 'links': len(links), 'recent': len(pre)}
     now, cands = time.time(), {}
     for tag, d in found:
         vid = str(d.get('id') or '')
