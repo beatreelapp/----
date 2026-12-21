@@ -217,7 +217,8 @@ def read_one(req):
 
 # ---------- the scout (automatic search, his 'wide net' + cheap filters + fingerprints), then read the best few ----------
 GENERIC = {'fyp', 'foryou', 'foryoupage', 'viral', 'capcut', 'edit', 'edits', 'trend', 'trending', 'tiktok', 'xyzbca', 'fy', 'tutorial',
-           'capcuttutorial', 'tuto', 'edittutorial', 'capcutedit', 'foru', 'explore', 'capcuttutorials', 'tutorialcapcut', 'editing', 'editor'}
+           'capcuttutorial', 'tuto', 'edittutorial', 'capcutedit', 'foru', 'explore', 'capcuttutorials', 'tutorialcapcut', 'editing', 'editor', 'capcutpioneer', 'capcut_edit', 'videoediting',
+           'capcutediting', 'edittutorialcapcut', 'editingtutorial', 'tutorials', 'capcuttips', 'fypシ', 'parati'}
 TAGS = ['capcuttutorial', 'edittutorial', 'capcutedit', 'tutorialcapcut', 'capcuttutorials', 'edittutorialcapcut', 'editingtutorial',
         'velocityedit', 'animeedit', 'footballedit', 'movieedit', 'capcuttips']
 TERMS = ['capcut-edit-tutorial', 'capcut-anime-edit-tutorial', 'anime-edit-tutorial', 'velocity-edit-tutorial-capcut', 'football-edit-tutorial',
