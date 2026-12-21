@@ -1,0 +1,41 @@
+name: Troie chat
+# The page https://beatreelapp.github.io/troie/ posts {"kind":"troie-request",...} in the issue 'Troie · recettes';
+# team/troie_chat.py answers in the same issue (download -> CapCut screen check -> Whisper -> OCR). No Gemini.
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: troie-chat
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.event.comment.user.login == github.repository_owner && startsWith(github.event.issue.title, 'Troie · ') && startsWith(github.event.comment.body, '{"kind":"troie-request",')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: team
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -q TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
+      - run: python -u team/troie_chat.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Never leave him without an answer
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request
+          ev=json.load(open(os.environ['GITHUB_EVENT_PATH']));rq=json.loads(ev['comment']['body'])
+          body=json.dumps({'kind':'troie-result','id':rq.get('id'),'name':rq.get('name',''),'url':rq.get('url',''),'status':'failed','reason':'توقف العمل في الخادم قبل النهاية. جرّب مرة أخرى.'},ensure_ascii=False)
+          r=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/issues/%d/comments'%ev['issue']['number'],method='POST',data=json.dumps({'body':body}).encode(),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+          urllib.request.urlopen(r,timeout=30)
+          PY
