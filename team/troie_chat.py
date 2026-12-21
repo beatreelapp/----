@@ -69,38 +69,71 @@ def ui_words(lines):
 
 try:
     say()
-    # ---------- 1. download (TikTokApi, like troie-read) ----------
+    # ---------- 1. download: several doors into TikTok (his idea). yt-dlp first, TikTokApi if it fails ----------
     say(step='download')
     U = (REQ.get('url') or '').strip()
     if not re.match(r'^https?://([a-z]+\.)?tiktok\.com/', U):
         fail('الرابط ليس رابط TikTok.')
-    from TikTokApi import TikTokApi
-    logging.disable(logging.CRITICAL)
     if 'vm.tiktok.com' in U or 'vt.tiktok.com' in U:
-        r = urllib.request.urlopen(urllib.request.Request(U, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30)
-        U = r.geturl().split('?')[0]
-    meta = {}
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(U, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30)
+            U = r.geturl().split('?')[0]
+        except Exception as e:
+            print('short link not resolved here, the doors will try it', e)
+    meta, doors = {}, []
 
-    async def get():
-        async with TikTokApi() as api:
-            await api.create_sessions(num_sessions=1, sleep_after=3, executable_path=shutil.which('google-chrome'), override_browser_args=['--headless'])
-            v = api.video(url=U)
-            m = await v.info()
-            b = await v.bytes()
-            open('v.mp4', 'wb').write(b)
-            st = m.get('stats') or m.get('statsV2') or {}
-            mu = m.get('music') or {}
-            tags = [t.get('hashtagName') for t in (m.get('textExtra') or []) if t.get('hashtagName')]
-            meta.update(author=(m.get('author') or {}).get('uniqueId'), desc=m.get('desc'), hashtags=tags,
-                        music={'title': mu.get('title'), 'author': mu.get('authorName'), 'id': mu.get('id')},
-                        views=st.get('playCount'), likes=st.get('diggCount'), shares=st.get('shareCount'),
-                        created=m.get('createTime'), duration=(m.get('video') or {}).get('duration'))
-    try:
+    def door_ytdlp():
+        """yt-dlp (open source): the video + description, hashtags, sound, numbers"""
+        out = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-J', U], capture_output=True, text=True, timeout=120)
+        if out.returncode != 0:
+            raise RuntimeError((out.stderr or 'yt-dlp failed').strip()[-200:])
+        m = json.loads(out.stdout)
+        d = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-f', 'best[vcodec^=h264]/best', '-o', 'v.mp4', '--force-overwrites', U],
+                           capture_output=True, text=True, timeout=300)
+        if d.returncode != 0 or not os.path.exists('v.mp4'):
+            raise RuntimeError((d.stderr or 'download failed').strip()[-200:])
+        desc = m.get('description') or m.get('title') or ''
+        meta.update(author=m.get('uploader') or m.get('channel'), desc=desc,
+                    hashtags=sorted(set(re.findall(r'#(\w+)', desc))),
+                    music={'title': m.get('track'), 'author': m.get('artist') or m.get('creator')},
+                    views=m.get('view_count'), likes=m.get('like_count'), shares=m.get('repost_count'),
+                    created=m.get('timestamp'), duration=m.get('duration'))
+
+    def door_tiktokapi():
+        from TikTokApi import TikTokApi
+        logging.disable(logging.CRITICAL)
+
+        async def get():
+            async with TikTokApi() as api:
+                await api.create_sessions(num_sessions=1, sleep_after=3, executable_path=shutil.which('google-chrome'), override_browser_args=['--headless'])
+                v = api.video(url=U)
+                m = await v.info()
+                b = await v.bytes()
+                open('v.mp4', 'wb').write(b)
+                st = m.get('stats') or m.get('statsV2') or {}
+                mu = m.get('music') or {}
+                tags = [t.get('hashtagName') for t in (m.get('textExtra') or []) if t.get('hashtagName')]
+                meta.update(author=(m.get('author') or {}).get('uniqueId'), desc=m.get('desc'), hashtags=tags,
+                            music={'title': mu.get('title'), 'author': mu.get('authorName'), 'id': mu.get('id')},
+                            views=st.get('playCount'), likes=st.get('diggCount'), shares=st.get('shareCount'),
+                            created=m.get('createTime'), duration=(m.get('video') or {}).get('duration'))
         asyncio.run(get())
-    except Exception as e:
-        fail('لم أستطع تحميل الفيديو من TikTok (قد يكون محذوفًا أو خاصًا، أو TikTok رفض الطلب): ' + str(e)[:160])
-    if not os.path.exists('v.mp4') or os.path.getsize('v.mp4') < 20000:
-        fail('TikTok أعطى ملفًا فارغًا. جرّب رابطًا آخر.')
+
+    for name, fn in (('yt-dlp', door_ytdlp), ('TikTokApi', door_tiktokapi)):
+        try:
+            if os.path.exists('v.mp4'):
+                os.remove('v.mp4')
+            fn()
+            if os.path.exists('v.mp4') and os.path.getsize('v.mp4') > 20000:
+                doors.append({'door': name, 'ok': True})
+                break
+            raise RuntimeError('empty file')
+        except Exception as e:
+            doors.append({'door': name, 'ok': False, 'why': str(e)[:160]})
+            print('DOOR', name, 'failed:', e)
+    say(doors=doors)
+    if not doors or not doors[-1]['ok']:
+        fail('كل الأبواب إلى TikTok فشلت (الفيديو محذوف أو خاص، أو TikTok رفض): ' + ' / '.join(d['door'] + ': ' + d.get('why', '') for d in doors)[:300])
     say(meta=meta, url=U)
 
     # ---------- 2. his rule: CapCut's editor must be inside the video ----------
