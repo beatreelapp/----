@@ -7,13 +7,14 @@ import os, json, re, time, glob, shutil, asyncio, logging, subprocess, urllib.re
 
 REPO = os.environ['GITHUB_REPOSITORY']
 TOKEN = os.environ['GH_TOKEN']
-EV = json.load(open(os.environ['GITHUB_EVENT_PATH']))
-ISSUE = EV['issue']['number']
-REQ = json.JSONDecoder().raw_decode(EV['comment']['body'].strip())[0]  # only the JSON (a footer may follow)
-RID = REQ.get('id')
-STEPS = ['received', 'download', 'gate', 'voice', 'screen', 'done']
-STATE = {'kind': 'troie-result', 'id': RID, 'name': REQ.get('name', ''), 'url': REQ.get('url', ''), 'status': 'working', 'step': 'received', 'started': int(time.time())}
-CID = None
+try:
+    EV = json.load(open(os.environ['GITHUB_EVENT_PATH']))
+except Exception:
+    EV = {}
+EVC = EV.get('comment') or {}
+REQ = json.JSONDecoder().raw_decode(EVC['body'].strip())[0] if EVC.get('body') else {'mode': 'scout'}  # only the JSON (a footer may follow)
+ISSUE = (EV.get('issue') or {}).get('number') or int(os.environ.get('TROIE_ISSUE') or 0)
+STATE, CID = {}, None
 
 
 def gh(method, path, data=None):
@@ -67,135 +68,248 @@ def ui_words(lines):
     return sorted(set(w for w in UI if re.search(r'(?<![a-z])' + re.escape(w) + r'(?![a-z])', low)))
 
 
-try:
+def read_one(req):
+    """read one tutorial: download -> CapCut gate -> Whisper -> OCR; one result comment updated while it works"""
+    global STATE, CID
+    STATE = {'kind': 'troie-result', 'id': req.get('id'), 'name': req.get('name', ''), 'url': req.get('url', ''), 'status': 'working', 'step': 'received', 'started': int(time.time())}
+    if req.get('auto'):
+        STATE['auto'] = True
+    if req.get('vid'):
+        STATE['vid'] = str(req['vid'])
+    CID = None
+    REQ = req
+    shutil.rmtree('fr', ignore_errors=True)
+    if os.path.exists('v.mp4'):
+        os.remove('v.mp4')
+    try:
+        say()
+        # ---------- 1. download: several doors into TikTok (his idea). yt-dlp first, TikTokApi if it fails ----------
+        say(step='download')
+        U = (REQ.get('url') or '').strip()
+        if not re.match(r'^https?://([a-z]+\.)?tiktok\.com/', U):
+            fail('الرابط ليس رابط TikTok.')
+        if 'vm.tiktok.com' in U or 'vt.tiktok.com' in U:
+            try:
+                r = urllib.request.urlopen(urllib.request.Request(U, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30)
+                U = r.geturl().split('?')[0]
+            except Exception as e:
+                print('short link not resolved here, the doors will try it', e)
+        meta, doors = {}, []
+
+        def door_ytdlp():
+            """yt-dlp (open source): the video + description, hashtags, sound, numbers"""
+            out = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-J', U], capture_output=True, text=True, timeout=120)
+            if out.returncode != 0:
+                raise RuntimeError((out.stderr or 'yt-dlp failed').strip()[-200:])
+            m = json.loads(out.stdout)
+            d = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-f', 'best[vcodec^=h264]/best', '-o', 'v.mp4', '--force-overwrites', U],
+                               capture_output=True, text=True, timeout=300)
+            if d.returncode != 0 or not os.path.exists('v.mp4'):
+                raise RuntimeError((d.stderr or 'download failed').strip()[-200:])
+            desc = m.get('description') or m.get('title') or ''
+            meta.update(author=m.get('uploader') or m.get('channel'), desc=desc,
+                        hashtags=sorted(set(re.findall(r'#(\w+)', desc))),
+                        music={'title': m.get('track'), 'author': m.get('artist') or m.get('creator')},
+                        views=m.get('view_count'), likes=m.get('like_count'), shares=m.get('repost_count'),
+                        created=m.get('timestamp'), duration=m.get('duration'))
+
+        def door_tiktokapi():
+            from TikTokApi import TikTokApi
+            logging.disable(logging.CRITICAL)
+
+            async def get():
+                async with TikTokApi() as api:
+                    await api.create_sessions(num_sessions=1, sleep_after=3, executable_path=shutil.which('google-chrome'), override_browser_args=['--headless'])
+                    v = api.video(url=U)
+                    m = await v.info()
+                    b = await v.bytes()
+                    open('v.mp4', 'wb').write(b)
+                    st = m.get('stats') or m.get('statsV2') or {}
+                    mu = m.get('music') or {}
+                    tags = [t.get('hashtagName') for t in (m.get('textExtra') or []) if t.get('hashtagName')]
+                    meta.update(author=(m.get('author') or {}).get('uniqueId'), desc=m.get('desc'), hashtags=tags,
+                                music={'title': mu.get('title'), 'author': mu.get('authorName'), 'id': mu.get('id')},
+                                views=st.get('playCount'), likes=st.get('diggCount'), shares=st.get('shareCount'),
+                                created=m.get('createTime'), duration=(m.get('video') or {}).get('duration'))
+            asyncio.run(get())
+
+        for name, fn in (('yt-dlp', door_ytdlp), ('TikTokApi', door_tiktokapi)):
+            try:
+                if os.path.exists('v.mp4'):
+                    os.remove('v.mp4')
+                fn()
+                if os.path.exists('v.mp4') and os.path.getsize('v.mp4') > 20000:
+                    doors.append({'door': name, 'ok': True})
+                    break
+                raise RuntimeError('empty file')
+            except Exception as e:
+                doors.append({'door': name, 'ok': False, 'why': str(e)[:160]})
+                print('DOOR', name, 'failed:', e)
+        say(doors=doors)
+        if not doors or not doors[-1]['ok']:
+            fail('كل الأبواب إلى TikTok فشلت (الفيديو محذوف أو خاص، أو TikTok رفض): ' + ' / '.join(d['door'] + ': ' + d.get('why', '') for d in doors)[:300])
+        say(meta=meta, url=U)
+
+        # ---------- 2. his rule: CapCut's editor must be inside the video ----------
+        say(step='gate')
+        import imageio_ffmpeg
+        import numpy as np
+        from PIL import Image
+        from rapidocr_onnxruntime import RapidOCR
+        ff = imageio_ffmpeg.get_ffmpeg_exe()
+        os.makedirs('fr', exist_ok=True)
+        subprocess.run([ff, '-v', 'error', '-i', 'v.mp4', '-vf', 'fps=2', '-q:v', '2', 'fr/%05d.jpg'], check=True)
+        files = sorted(glob.glob('fr/*.jpg'))
+        if not files:
+            fail('الفيديو لا يحتوي صورًا يمكن قراءتها.')
+        eng = RapidOCR()
+        pick = [files[int(i * (len(files) - 1) / 11)] for i in range(12)] if len(files) >= 12 else files
+        hits, seen = 0, set()
+        for f in pick:
+            res, _ = eng(f)
+            lines = [str(t).strip() for b, t, sc in (res or []) if float(sc) > .6]
+            w = ui_words(lines)
+            tc = any(TIMECODE.search(x) for x in lines)
+            if len(w) >= 2 or (w and tc):
+                hits += 1
+                seen.update(w)
+        gate = {'frames': len(pick), 'with_capcut': hits, 'words': sorted(seen)[:20]}
+        if hits < 2:
+            say(gate=gate)
+            fail('لم أجد شاشة CapCut داخل الفيديو (وجدتها في %d من %d لقطات). حسب قاعدتك: لا يُقبل.' % (hits, len(pick)))
+        say(gate=gate, step='voice')
+
+        # ---------- 3. voice (Whisper small, CPU) ----------
+        from faster_whisper import WhisperModel
+        wm = WhisperModel('small', device='cpu', compute_type='int8')
+        segs, info = wm.transcribe('v.mp4', vad_filter=True)
+        voice = [{'t': round(s.start, 1), 'text': s.text.strip()} for s in segs if s.text.strip()]
+        say(voice=voice[:150], lang=info.language, step='screen')
+
+        # ---------- 4. screen (OCR at 2 pictures a second, only new words) ----------
+        prev, rows, last = set(), [], None
+        for i, f in enumerate(files):
+            t = round(i / 2, 1)
+            small = np.asarray(Image.open(f).convert('L').resize((90, 160)), dtype=np.int16)
+            if last is not None and np.abs(small - last).mean() < 1.2:
+                continue
+            last = small
+            res, _ = eng(f)
+            lines = [(int(b[0][1]), str(x).strip()) for b, x, sc in (res or []) if float(sc) > .6 and str(x).strip()]
+            now = set(x for _, x in lines)
+            new = [x for y, x in sorted(lines) if x not in prev]
+            prev = now
+            keep = [x for x in new if ui_words([x]) or NUM.search(x)]  # only tool names and numbers (the recipe), not the video's own words
+            if keep:
+                rows.append({'t': t, 'text': ' | '.join(keep)[:200]})
+        nums = []
+        for r in rows:
+            for n in NUM.findall(r['text']):
+                nums.append({'t': r['t'], 'n': n})
+        say(screen=rows[:150], numbers=nums[:120], status='done', step='done', ended=int(time.time()))
+        print('DONE', len(voice), 'voice parts,', len(rows), 'screen moments')
+    except SystemExit:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        fail('خطأ غير متوقع: ' + str(e)[:200])
+
+
+# ---------- the scout (automatic search, his 'wide net' + cheap filters + fingerprints), then read the best few ----------
+GENERIC = {'fyp', 'foryou', 'foryoupage', 'viral', 'capcut', 'edit', 'edits', 'trend', 'trending', 'tiktok', 'xyzbca', 'fy', 'tutorial',
+           'capcuttutorial', 'tuto', 'edittutorial', 'capcutedit', 'foru', 'explore', 'capcuttutorials', 'tutorialcapcut', 'editing', 'editor'}
+TAGS = ['capcuttutorial', 'edittutorial', 'capcutedit', 'tutorialcapcut', 'capcuttutorials', 'edittutorialcapcut', 'editingtutorial',
+        'velocityedit', 'animeedit', 'footballedit', 'movieedit', 'capcuttips']
+BAD = re.compile(r'template|link in bio|lien en bio|plantilla|قالب', re.I)
+
+
+def find_issue():
+    for p in range(1, 5):
+        for i in gh('GET', '/issues?state=all&per_page=100&page=%d' % p):
+            if i.get('title') == 'Troie · recettes' and not i.get('pull_request'):
+                return i['number']
+    return gh('POST', '/issues', {'title': 'Troie · recettes', 'body': 'Troie requests and recipes.'})['number']
+
+
+def scout(max_read=3):
+    global STATE, CID
+    rid = int(time.time() * 1000)
+    STATE = {'kind': 'troie-result', 'id': rid, 'mode': 'scout', 'auto': True, 'name': '🤖 جولة بحث', 'status': 'working', 'step': 'download', 'started': int(time.time())}
+    CID = None
     say()
-    # ---------- 1. download: several doors into TikTok (his idea). yt-dlp first, TikTokApi if it fails ----------
-    say(step='download')
-    U = (REQ.get('url') or '').strip()
-    if not re.match(r'^https?://([a-z]+\.)?tiktok\.com/', U):
-        fail('الرابط ليس رابط TikTok.')
-    if 'vm.tiktok.com' in U or 'vt.tiktok.com' in U:
-        try:
-            r = urllib.request.urlopen(urllib.request.Request(U, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30)
-            U = r.geturl().split('?')[0]
-        except Exception as e:
-            print('short link not resolved here, the doors will try it', e)
-    meta, doors = {}, []
-
-    def door_ytdlp():
-        """yt-dlp (open source): the video + description, hashtags, sound, numbers"""
-        out = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-J', U], capture_output=True, text=True, timeout=120)
-        if out.returncode != 0:
-            raise RuntimeError((out.stderr or 'yt-dlp failed').strip()[-200:])
-        m = json.loads(out.stdout)
-        d = subprocess.run(['yt-dlp', '--no-warnings', '--no-playlist', '-f', 'best[vcodec^=h264]/best', '-o', 'v.mp4', '--force-overwrites', U],
-                           capture_output=True, text=True, timeout=300)
-        if d.returncode != 0 or not os.path.exists('v.mp4'):
-            raise RuntimeError((d.stderr or 'download failed').strip()[-200:])
-        desc = m.get('description') or m.get('title') or ''
-        meta.update(author=m.get('uploader') or m.get('channel'), desc=desc,
-                    hashtags=sorted(set(re.findall(r'#(\w+)', desc))),
-                    music={'title': m.get('track'), 'author': m.get('artist') or m.get('creator')},
-                    views=m.get('view_count'), likes=m.get('like_count'), shares=m.get('repost_count'),
-                    created=m.get('timestamp'), duration=m.get('duration'))
-
-    def door_tiktokapi():
-        from TikTokApi import TikTokApi
-        logging.disable(logging.CRITICAL)
-
-        async def get():
-            async with TikTokApi() as api:
-                await api.create_sessions(num_sessions=1, sleep_after=3, executable_path=shutil.which('google-chrome'), override_browser_args=['--headless'])
-                v = api.video(url=U)
-                m = await v.info()
-                b = await v.bytes()
-                open('v.mp4', 'wb').write(b)
-                st = m.get('stats') or m.get('statsV2') or {}
-                mu = m.get('music') or {}
-                tags = [t.get('hashtagName') for t in (m.get('textExtra') or []) if t.get('hashtagName')]
-                meta.update(author=(m.get('author') or {}).get('uniqueId'), desc=m.get('desc'), hashtags=tags,
-                            music={'title': mu.get('title'), 'author': mu.get('authorName'), 'id': mu.get('id')},
-                            views=st.get('playCount'), likes=st.get('diggCount'), shares=st.get('shareCount'),
-                            created=m.get('createTime'), duration=(m.get('video') or {}).get('duration'))
-        asyncio.run(get())
-
-    for name, fn in (('yt-dlp', door_ytdlp), ('TikTokApi', door_tiktokapi)):
-        try:
-            if os.path.exists('v.mp4'):
-                os.remove('v.mp4')
-            fn()
-            if os.path.exists('v.mp4') and os.path.getsize('v.mp4') > 20000:
-                doors.append({'door': name, 'ok': True})
+    done_ids = set()
+    try:
+        for p in range(1, 40):
+            b = gh('GET', '/issues/%d/comments?per_page=100&page=%d' % (ISSUE, p))
+            for c in b:
+                try:
+                    j = json.JSONDecoder().raw_decode(c['body'].strip())[0]
+                except Exception:
+                    continue
+                if j.get('vid'):
+                    done_ids.add(str(j['vid']))
+            if len(b) < 100:
                 break
-            raise RuntimeError('empty file')
-        except Exception as e:
-            doors.append({'door': name, 'ok': False, 'why': str(e)[:160]})
-            print('DOOR', name, 'failed:', e)
-    say(doors=doors)
-    if not doors or not doors[-1]['ok']:
-        fail('كل الأبواب إلى TikTok فشلت (الفيديو محذوف أو خاص، أو TikTok رفض): ' + ' / '.join(d['door'] + ': ' + d.get('why', '') for d in doors)[:300])
-    say(meta=meta, url=U)
+    except Exception as e:
+        print('history', e)
+    found = []
+    from TikTokApi import TikTokApi
+    logging.disable(logging.CRITICAL)
 
-    # ---------- 2. his rule: CapCut's editor must be inside the video ----------
-    say(step='gate')
-    import imageio_ffmpeg
-    import numpy as np
-    from PIL import Image
-    from rapidocr_onnxruntime import RapidOCR
-    ff = imageio_ffmpeg.get_ffmpeg_exe()
-    os.makedirs('fr', exist_ok=True)
-    subprocess.run([ff, '-v', 'error', '-i', 'v.mp4', '-vf', 'fps=2', '-q:v', '2', 'fr/%05d.jpg'], check=True)
-    files = sorted(glob.glob('fr/*.jpg'))
-    if not files:
-        fail('الفيديو لا يحتوي صورًا يمكن قراءتها.')
-    eng = RapidOCR()
-    pick = [files[int(i * (len(files) - 1) / 11)] for i in range(12)] if len(files) >= 12 else files
-    hits, seen = 0, set()
-    for f in pick:
-        res, _ = eng(f)
-        lines = [str(t).strip() for b, t, sc in (res or []) if float(sc) > .6]
-        w = ui_words(lines)
-        tc = any(TIMECODE.search(x) for x in lines)
-        if len(w) >= 2 or (w and tc):
-            hits += 1
-            seen.update(w)
-    gate = {'frames': len(pick), 'with_capcut': hits, 'words': sorted(seen)[:20]}
-    if hits < 2:
-        say(gate=gate)
-        fail('لم أجد شاشة CapCut داخل الفيديو (وجدتها في %d من %d لقطات). حسب قاعدتك: لا يُقبل.' % (hits, len(pick)))
-    say(gate=gate, step='voice')
-
-    # ---------- 3. voice (Whisper small, CPU) ----------
-    from faster_whisper import WhisperModel
-    wm = WhisperModel('small', device='cpu', compute_type='int8')
-    segs, info = wm.transcribe('v.mp4', vad_filter=True)
-    voice = [{'t': round(s.start, 1), 'text': s.text.strip()} for s in segs if s.text.strip()]
-    say(voice=voice[:150], lang=info.language, step='screen')
-
-    # ---------- 4. screen (OCR at 2 pictures a second, only new words) ----------
-    prev, rows, last = set(), [], None
-    for i, f in enumerate(files):
-        t = round(i / 2, 1)
-        small = np.asarray(Image.open(f).convert('L').resize((90, 160)), dtype=np.int16)
-        if last is not None and np.abs(small - last).mean() < 1.2:
+    async def collect():
+        async with TikTokApi() as api:
+            await api.create_sessions(num_sessions=1, sleep_after=3, executable_path=shutil.which('google-chrome'), override_browser_args=['--headless'])
+            for tag in TAGS:
+                n = 0
+                try:
+                    async for v in api.hashtag(name=tag).videos(count=30):
+                        found.append((tag, v.as_dict))
+                        n += 1
+                except Exception as e:
+                    print('TAG', tag, 'failed', str(e)[:120])
+                print('TAG', tag, n)
+                await asyncio.sleep(2)
+    try:
+        asyncio.run(collect())
+    except Exception as e:
+        print('collect failed', e)
+    now, cands = time.time(), {}
+    for tag, d in found:
+        vid = str(d.get('id') or '')
+        if not vid or vid in done_ids:
             continue
-        last = small
-        res, _ = eng(f)
-        lines = [(int(b[0][1]), str(x).strip()) for b, x, sc in (res or []) if float(sc) > .6 and str(x).strip()]
-        now = set(x for _, x in lines)
-        new = [x for y, x in sorted(lines) if x not in prev]
-        prev = now
-        keep = [x for x in new if ui_words([x]) or NUM.search(x)]  # only tool names and numbers (the recipe), not the video's own words
-        if keep:
-            rows.append({'t': t, 'text': ' | '.join(keep)[:200]})
-    nums = []
-    for r in rows:
-        for n in NUM.findall(r['text']):
-            nums.append({'t': r['t'], 'n': n})
-    say(screen=rows[:150], numbers=nums[:120], status='done', step='done', ended=int(time.time()))
-    print('DONE', len(voice), 'voice parts,', len(rows), 'screen moments')
-except SystemExit:
-    raise
-except Exception as e:
-    traceback.print_exc()
-    fail('خطأ غير متوقع: ' + str(e)[:200])
+        st = d.get('stats') or d.get('statsV2') or {}
+        likes, views = int(st.get('diggCount') or 0), int(st.get('playCount') or 0)
+        ct, dur, desc = int(d.get('createTime') or 0), int((d.get('video') or {}).get('duration') or 0), d.get('desc') or ''
+        if likes < 1000 or (ct and now - ct > 150 * 86400) or not (15 <= dur <= 300) or BAD.search(desc):
+            continue
+        au = (d.get('author') or {}).get('uniqueId') or ''
+        mu = d.get('music') or {}
+        tags = [t.get('hashtagName') for t in (d.get('textExtra') or []) if t.get('hashtagName')]
+        key = (au, dur, str(mu.get('id')))  # fingerprint: same creator + same length + same sound = the same video re-uploaded
+        item = dict(vid=vid, url='https://www.tiktok.com/@%s/video/%s' % (au, vid), author=au, likes=likes, views=views,
+                    days=round((now - ct) / 86400, 1) if ct else None, dur=dur, hashtags=tags[:8], music=mu.get('title'),
+                    tutorial=bool(re.search(r'tuto|how to|شرح|explica|step', desc, re.I)), desc=desc[:140], tag=tag)
+        if key in cands and cands[key]['likes'] >= likes:
+            continue
+        cands[key] = item
+    kept = sorted(cands.values(), key=lambda x: (x['tutorial'], x['likes'] / max(1.0, x['days'] or 1.0)), reverse=True)
+    say(found=len(found), kept=len(kept), top=kept[:25], status='done', step='done', ended=int(time.time()))
+    print('SCOUT found', len(found), 'kept', len(kept))
+    for x in kept[:max_read]:
+        name = next((t for t in x['hashtags'] if t and t.lower() not in GENERIC), x['author'])
+        try:
+            read_one({'id': int(time.time() * 1000), 'url': x['url'], 'name': name, 'auto': True, 'vid': x['vid']})
+        except SystemExit:
+            pass
+
+
+if REQ.get('mode') == 'scout':
+    if not ISSUE:
+        ISSUE = find_issue()
+    scout(int(os.environ.get('TROIE_READ') or 2))
+else:
+    try:
+        read_one(REQ)
+    except SystemExit:
+        pass
