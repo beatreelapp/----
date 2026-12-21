@@ -1,0 +1,33 @@
+name: Troie scout
+# Automatic search, every hour (his 'non-stop' wish, spread like a human): one round on the tutorial hashtags, cheap filters
+# (1000 likes, 5 months, 15 s - 5 min, no 'template / link in bio'), duplicates removed, already-read videos skipped,
+# then the best few are read (CapCut gate -> Whisper -> OCR). Results go to the issue 'Troie · recettes' (the page shows them).
+# The engine (team/) is read from the branch troie-engine.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: troie-scout
+  cancel-in-progress: false
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: troie-engine
+          sparse-checkout: team
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -q -U yt-dlp TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
+      - run: python -u team/troie_chat.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TROIE_READ: '4'
