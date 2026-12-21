@@ -1,6 +1,7 @@
 name: Troie chat
 # The page https://beatreelapp.github.io/troie/ posts {"kind":"troie-request",...} in the issue 'Troie · recettes';
 # team/troie_chat.py answers in the same issue (download -> CapCut screen check -> Whisper -> OCR). No Gemini.
+# The engine (team/) is read from the branch troie-engine, so Claude can improve it without touching main.
 on:
   issue_comment:
     types: [created]
@@ -19,11 +20,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: troie-engine
           sparse-checkout: team
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -q TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
+      - run: python -m pip install -q -U yt-dlp TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
       - run: python -u team/troie_chat.py
         env:
           GH_TOKEN: ${{ github.token }}
