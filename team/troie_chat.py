@@ -3,7 +3,7 @@
 This script answers in the same issue with ONE comment {"kind":"troie-result",...} that it edits while it works:
 download -> CapCut screen check (his rule: no CapCut editor inside the video = refused) -> voice (Whisper) -> screen (OCR) -> recipe.
 No Gemini. Every failure is answered in red with the reason (never silence)."""
-import os, json, re, time, glob, shutil, asyncio, logging, subprocess, urllib.request, traceback
+import os, sys, json, re, time, glob, shutil, asyncio, logging, subprocess, urllib.request, traceback
 
 REPO = os.environ['GITHUB_REPOSITORY']
 TOKEN = os.environ['GH_TOKEN']
@@ -242,9 +242,55 @@ TECH = set('velocity shake transition transitions intro outro flash zoom blur gl
 NOSONG = re.compile(r'original sound|son original|sonido original|suara asli|som original|оригинальный|原声|オリジナル', re.I)
 
 
+CATEG = set('anime football soccer movie movies film series game gaming manga kpop music dance roblox fortnite minecraft funny love sad aesthetic'.split())
+GLUE = re.compile(r'(edits?|tiktok|capcut|tutorials?|tuto|trends?|fyp|viral|editor|editing)$|^(capcut|edit|tiktok)')
+
+
+def tag_clean(t):
+    t = (t or '').lower()
+    if t in GENERIC or t in STOP:
+        return ''
+    for _ in range(3):
+        t2 = GLUE.sub('', t).strip('_')
+        if t2 == t:
+            break
+        t = t2
+    return '' if len(t) < 3 or t in GENERIC or t in STOP or t in CATEG else t
+
+
+NLP = None
+
+
+def proper_names(desc):
+    """the language teacher: names (Lucia, Godzilla, Toc Toc) and not plain nouns (edit, tutorial); spaCy multilingual, free"""
+    global NLP
+    if NLP is None:
+        try:
+            import spacy
+        except ImportError:
+            subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'spacy',
+                            'https://github.com/explosion/spacy-models/releases/download/xx_ent_wiki_sm-3.8.0/xx_ent_wiki_sm-3.8.0-py3-none-any.whl'], timeout=300)
+        try:
+            import spacy
+            NLP = spacy.load('xx_ent_wiki_sm')
+        except Exception as e:
+            print('SPACY', e)
+            NLP = False
+    if not NLP or not desc:
+        return []
+    out = []
+    for e in NLP(re.sub(r'[@#][^\s]+', ' ', desc)).ents:
+        w = [z for z in re.findall(r"[^\W_][\w'’.-]*", e.text) if z.lower() not in GENERIC and z.lower() not in STOP and z.lower() not in TECH
+             and z.lower() not in ('tutorial', 'in', 'free', 'audio', 'link', 'trend', 'trending', 'follow')]
+        n = ' '.join(w).strip(" '’.-")
+        if len(n) >= 3 and n.lower() not in [o.lower() for o in out]:
+            out.append(n)
+    return out
+
+
 def clues(x):
     """the suspects of one video: hashtags that are not generic, words of the text, the song"""
-    tags = {t.lower() for t in x.get('hashtags') or [] if t and t.lower() not in GENERIC and t.lower() not in STOP}
+    tags = {tag_clean(t) for t in x.get('hashtags') or []} - {''}
     words = {w for w in re.findall(r"[^\W\d_][\w']{2,}", (x.get('desc') or '').lower()) if w not in STOP and w not in GENERIC}
     words -= {w for w in words if any(w in t for t in tags)}
     mu = x.get('music') or ''
@@ -289,17 +335,21 @@ def name_trends(items, history):
     by = {}
     for x in pool.values():
         t, w, song = clues(x)
-        for k in t | w | ({song.lower()} if song else set()):
+        if 'names' not in x:
+            x['names'] = proper_names(x.get('desc'))
+        for k in t | w | ({song.lower()} if song else set()) | {n.lower() for n in x['names']}:
             by.setdefault(k, set()).add(x.get('author') or '')
     strong = sorted(((k, len(a)) for k, a in by.items() if len(a) >= 2), key=lambda z: -z[1])[:40]
     print('SUSPECTS', strong[:15])
     ai = gem("""You name TikTok edit trends. Each item is a CapCut tutorial (text written by its creator, hashtags, song).
+Think like a detective and a language teacher: the trend name is a PROPER NOUN (a person, character, song, place, special name), never a plain noun like edit or tutorial.
+"names" = proper nouns already found in the text by a language model (may contain mistakes).
 Find the name people use for the trend it teaches: the most famous of a song title, a character/person, or a special trend name.
 Ignore generic words (capcut, edit, tutorial, fyp, anime, velocity, transition...). Words used by several different creators are strong evidence.
 Answer JSON only: [{"i":index,"name":"short trend name or empty if unknown","kind":"song|character|special|unknown","why":"the words that prove it","conf":0-100}]
 Words written by several creators (word, number of creators): %s
 Items: %s""" % (json.dumps(strong, ensure_ascii=False),
-                json.dumps([{'i': i, 'text': x.get('desc'), 'hashtags': x.get('hashtags'), 'song': clues(x)[2]} for i, x in enumerate(items)], ensure_ascii=False)))
+                json.dumps([{'i': i, 'text': x.get('desc'), 'hashtags': x.get('hashtags'), 'song': clues(x)[2], 'names': x.get('names')} for i, x in enumerate(items)], ensure_ascii=False)))
     got = {}
     if isinstance(ai, list):
         for a in ai:
@@ -314,8 +364,13 @@ Items: %s""" % (json.dumps(strong, ensure_ascii=False),
         name = (a.get('name') or '').strip()
         if name:
             tr = {'name': name[:40], 'kind': a.get('kind') or 'unknown', 'why': (a.get('why') or '')[:120], 'conf': int(a.get('conf') or 0), 'by': 'ai'}
+        elif any(len(by.get(n.lower(), ())) >= 2 for n in x['names']):  # a proper name written by several creators
+            n = max(x['names'], key=lambda n: len(by.get(n.lower(), ())))
+            tr = {'name': n, 'kind': 'special', 'why': 'name written by %d creators' % len(by[n.lower()]), 'conf': min(90, 30 * len(by[n.lower()])), 'by': 'names'}
         elif named(x.get('desc')):  # no AI answer: a name the creator put in quotes, or the words before 'trend'
             tr = {'name': named(x.get('desc')), 'kind': 'special', 'why': 'written by the creator', 'conf': 60, 'by': 'text'}
+        elif x['names']:
+            tr = {'name': x['names'][0], 'kind': 'special', 'why': 'proper name in the text', 'conf': 45, 'by': 'names'}
         else:  # the word most creators wrote
             best = max(((k, len(by.get(k, ()))) for k in t | w | ({song.lower()} if song else set())), key=lambda z: z[1], default=(None, 0))
             if not best[0] or best[1] < 2:
