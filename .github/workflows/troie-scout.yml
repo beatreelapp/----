@@ -43,6 +43,7 @@ jobs:
           TROIE_READ: '4'
           TROIE_DETAILS: '90'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
   next:
     # rest, then wake the next round (also after a failed round); not when the owner stopped it
     needs: scout
