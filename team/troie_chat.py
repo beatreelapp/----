@@ -76,7 +76,7 @@ def read_one(req):
         STATE['auto'] = True
     if req.get('vid'):
         STATE['vid'] = str(req['vid'])
-    CID = None
+    CID = req.get('cid')
     REQ = req
     shutil.rmtree('fr', ignore_errors=True)
     if os.path.exists('v.mp4'):
@@ -206,13 +206,166 @@ def read_one(req):
         for r in rows:
             for n in NUM.findall(r['text']):
                 nums.append({'t': r['t'], 'n': n})
-        say(screen=rows[:150], numbers=nums[:120], status='done', step='done', ended=int(time.time()))
+        say(screen=rows[:150], numbers=nums[:120], step='sheet')
+        sh = sheet(STATE, files)
+        if sh:
+            say(sheet=sh)
+            if STATE.get('auto') and sh.get('name'):
+                say(name=sh['name'])
+        say(status='done', step='done', ended=int(time.time()))
         print('DONE', len(voice), 'voice parts,', len(rows), 'screen moments')
     except SystemExit:
         raise
     except Exception as e:
         traceback.print_exc()
         fail('خطأ غير متوقع: ' + str(e)[:200])
+
+
+# ---------- the sheet: what the tutorial does, written with BeatReel's own tools (Dec 22 2026) ----------
+SITE = 'https://raw.githubusercontent.com/beatreelapp/beatreelapp.github.io/main/'
+CAT = None
+
+
+def catalog():
+    """BeatReel's real lists, read from the app itself (always the newest version)"""
+    global CAT
+    if CAT is None:
+        get = lambda f: urllib.request.urlopen(SITE + f, timeout=60).read().decode('utf-8', 'replace')
+        h = get('index.html')
+        lk = h[h.index('LKF='):][:2500]
+        rc = h[h.index('const RC={'):]
+        rc = rc[:rc.index('const RCW')]
+        CAT = {'effects': list(dict.fromkeys(re.findall(r"\['([A-Z0-9][^']{1,24})',\d+,'@?\w+'", h))),
+               'transitions': sorted(json.loads(get('fx/tr.json'))['t']) + ['fade', 'blur', 'zoom', 'whip', 'flash', 'shake', 'spin', 'glitch', 'light leak'],
+               'looks': re.findall(r"\['([A-Z][^']{2,14})',", lk)[:20], 'edits': re.findall(r"n:'([^']+)'", rc),
+               'moves': ['in', 'out', 'inout', 'beat', 'slide', 'drift']}
+        print('CATALOG', {k: len(v) for k, v in CAT.items()})
+    return CAT
+
+
+HAVE = """BeatReel also has: split, speed 0.1x-100x, speed curves (Montage, Hero, Bullet, Jump cut, Flash in, Flash out, custom), keyframes on zoom / position / rotation / opacity
+with easing graphs, mirror, masks (line, mirror, circle, feather, with keyframes), layers (photo or video on top), title text, auto beat cutting, music pieces, sound per clip.
+BeatReel does NOT have: freeze frame, reverse, background removal, blend modes, keyframes on an effect's values (beat effects already fade by themselves), camera tracking, 3D zoom, AI generated video or pictures."""
+
+
+def sheet(st, files=()):
+    """one light Gemini request per tutorial: steps -> our nearest tools, what is missing, a draft card. Names are checked against the real lists; the percentage is counted here, not by the AI."""
+    try:
+        C = catalog()
+    except Exception as e:
+        print('SHEET no catalog', e)
+        return None
+    import base64, io
+    voice, rows = st.get('voice') or [], st.get('screen') or []
+    said = ' '.join(v['text'] for v in voice)
+    silent = len(said) < 150 or len(ui_words([said])) < 3
+    images = []
+    if files:
+        from PIL import Image
+        n = 14 if silent else 5
+        T = [int(r['t'] * 2) for r in rows] or list(range(len(files)))
+        T = sorted(set(T[int(i * (len(T) - 1) / max(1, n - 1))] for i in range(n)))
+        for i in T:
+            if i < len(files):
+                b = io.BytesIO()
+                im = Image.open(files[i]).convert('RGB')
+                im.thumbnail((540, 960))
+                im.save(b, 'JPEG', quality=70)
+                images.append(('Picture at %.1f s:' % (i / 2), base64.b64encode(b.getvalue()).decode()))
+    m = st.get('meta') or {}
+    a = gem("""You are a video editor. Below is a CapCut tutorial from TikTok, as text heard, words seen on the CapCut screen%s.
+Write what the tutorial really does, step by step, and translate each step to the tools of our app BeatReel.
+Rules: only steps you have evidence for (heard or seen); never invent values; if you are not sure, leave the step out. If the tutorial needs AI generated video or pictures set needs_ai true.
+"ours" must be copied exactly from the lists, or one of BeatReel's tools named below, or empty if nothing is near. "how": same = we have it, near = ours looks similar, missing = we cannot do it.
+The trend name is a proper name (song, character, person, place or special name), never words like Song, edit, tutorial, shake; empty if unknown.
+%s
+Effects: %s
+Looks: %s
+Transitions: %s
+Edits we already have: %s
+Answer JSON only:
+{"name":"","kind":"song|character|special|effect|unknown","needs_ai":false,"understood":0-100,"steps":[{"t":seconds,"capcut":"tool and values, short English","ours":"","how":"same|near|missing","ar":"same step in very simple Arabic, max 8 words"}],
+"card":{"beats_per_cut":1,"speed":1.0,"curve":"","move":"%s or empty","transition":"","drop_transition":"","effects":[["name",strength 0-1]],"look":""},
+"same_as":"one of the edits we already have if it is the same style, else empty","summary_ar":"one very simple Arabic sentence: what the edit looks like"}
+
+Creator: %s
+Text: %s
+Song: %s
+Heard: %s
+Screen: %s""" % (', and pictures of its screen' if images else '', HAVE, ', '.join(C['effects']), ', '.join(C['looks']), ', '.join(C['transitions']), ', '.join(C['edits']),
+                 '|'.join(C['moves']), m.get('author'), m.get('desc'), json.dumps(m.get('music'), ensure_ascii=False),
+                 ' '.join('[%s] %s' % (v['t'], v['text']) for v in voice)[:9000], ' '.join('[%s] %s' % (r['t'], r['text']) for r in rows)[:7000]), images, 6000)
+    if not isinstance(a, dict):
+        return None
+    low = {x.lower().replace(' ', ''): x for k in ('effects', 'looks', 'transitions') for x in C[k]}
+    fix = lambda x: low.get(str(x or '').lower().replace(' ', '').strip(), '')
+    tools = 'split speed curve montage hero bullet jump cut flash in flash out keyframe zoom position rotation opacity mirror mask layer title beat music sound graph'.split()
+    steps = []
+    for q in (a.get('steps') or [])[:24]:
+        if not isinstance(q, dict) or not q.get('capcut'):
+            continue
+        ours, how = str(q.get('ours') or '').strip(), q.get('how') if q.get('how') in ('same', 'near', 'missing') else 'missing'
+        if fix(ours):
+            ours = fix(ours)
+        elif not any(w in ours.lower() for w in tools):
+            ours, how = '', 'missing'  # a name we do not have
+        if how == 'missing':
+            ours = ''
+        try:
+            t = round(float(q.get('t') or 0), 1)
+        except Exception:
+            t = 0
+        steps.append({'t': t, 'capcut': str(q['capcut'])[:120], 'ours': ours[:60], 'how': how, 'ar': str(q.get('ar') or '')[:80]})
+    if not steps:
+        return None
+    c = a.get('card') if isinstance(a.get('card'), dict) else {}
+    fx = [[fix(e[0]), round(max(.1, min(1, float(e[1]))), 2)] for e in (c.get('effects') or []) if isinstance(e, list) and len(e) == 2 and fix(e[0]) in C['effects'] and isinstance(e[1], (int, float))]
+    num = lambda v, d, lo, hi: max(lo, min(hi, v)) if isinstance(v, (int, float)) else d
+    card = {'cut': num(c.get('beats_per_cut'), 1, .5, 8), 'speed': num(c.get('speed'), 1, .3, 3), 'curve': str(c.get('curve') or '')[:20], 'move': c.get('move') if c.get('move') in C['moves'] else '',
+            'transition': fix(c.get('transition')), 'drop': fix(c.get('drop_transition')), 'effects': fx[:5], 'look': fix(c.get('look'))}
+    can = round(100 * sum({'same': 1, 'near': .6, 'missing': 0}[q['how']] for q in steps) / len(steps))
+    if a.get('needs_ai'):
+        can = min(can, 20)
+    name = str(a.get('name') or '').strip()
+    if name.lower() in GENERIC or name.lower() in ('song', 'shake', 'edit', 'unknown', 'none'):
+        name = ''
+    print('SHEET', name, 'can', can, 'steps', len(steps), 'pictures', len(images), 'silent', silent)
+    return {'v': 1, 'name': name[:40], 'kind': a.get('kind') or 'unknown', 'can': can, 'ai': bool(a.get('needs_ai')), 'sure': int(num(a.get('understood'), 0, 0, 100)), 'silent': silent, 'pics': len(images),
+            'same': a.get('same_as') if a.get('same_as') in C['edits'] else '', 'say': str(a.get('summary_ar') or '')[:200], 'steps': steps, 'card': card}
+
+
+def backfill(n):
+    """tutorials read before the sheets existed: with a voice -> from their text; silent ones -> watched again (their comment is updated)"""
+    global STATE, CID
+    todo, p = [], 1
+    while True:
+        b = gh('GET', '/issues/%d/comments?per_page=100&page=%d' % (ISSUE, p))
+        for c in b:
+            try:
+                j = json.JSONDecoder().raw_decode(c['body'].strip())[0]
+            except Exception:
+                continue
+            if isinstance(j, dict) and j.get('kind') == 'troie-result' and j.get('status') == 'done' and j.get('meta') and not j.get('sheet') and (j.get('tries') or 0) < 2:
+                todo.append((c['id'], j))
+        if len(b) < 100:
+            break
+        p += 1
+    todo.sort(key=lambda z: -((z[1].get('meta') or {}).get('likes') or 0))
+    print('BACKFILL', len(todo), 'without a sheet')
+    for cid, j in todo[:n]:
+        said = ' '.join(v['text'] for v in j.get('voice') or [])
+        if len(said) < 150 or len(ui_words([said])) < 3:
+            try:
+                read_one({'id': j['id'], 'url': j['url'], 'name': j.get('name'), 'auto': j.get('auto'), 'vid': j.get('vid') or j['url'].split('?')[0].rsplit('/', 1)[-1], 'cid': cid})
+            except SystemExit:
+                pass
+            continue
+        STATE, CID = j, cid
+        sh = sheet(j)
+        if sh:
+            say(sheet=sh, **({'name': sh['name']} if j.get('auto') and sh['name'] else {}))
+        else:
+            say(tries=(j.get('tries') or 0) + 1)
 
 
 # ---------- the scout (automatic search, his 'wide net' + cheap filters + fingerprints), then read the best few ----------
@@ -298,18 +451,22 @@ def clues(x):
     return tags, words, song
 
 
-def gem(prompt):
+def gem(prompt, images=(), tokens=4000):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
         return None
-    for model in ('gemini-3.1-flash-lite', 'gemini-3.5-flash'):
+    # only the light models: their free allowance is large; the bigger ones (few a day) are kept for the app's assistant
+    for model in ('gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'):
         try:
-            body = {'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': 4000,
+            parts = [{'text': prompt}]
+            for label, data in images:
+                parts += [{'text': label}, {'inline_data': {'mime_type': 'image/jpeg', 'data': data}}]
+            body = {'contents': [{'parts': parts}], 'generationConfig': {'responseMimeType': 'application/json', 'maxOutputTokens': tokens,
                                                                                     'thinkingConfig': {'thinkingLevel': 'low'}}}
             rq = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, data=json.dumps(body).encode(),
                                         headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
-            j = json.load(urllib.request.urlopen(rq, timeout=60))
-            return json.loads(j['candidates'][0]['content']['parts'][0]['text'])
+            j = json.load(urllib.request.urlopen(rq, timeout=90))
+            return json.loads(''.join(q.get('text', '') for q in j['candidates'][0]['content']['parts'] if not q.get('thought')))
         except Exception as e:
             print('GEMINI', model, str(e)[:150])
     return None
@@ -542,12 +699,19 @@ def scout(max_read=3):
             read_one({'id': int(time.time() * 1000), 'url': x['url'], 'name': name, 'auto': True, 'vid': x['vid']})
         except SystemExit:
             pass
+    try:
+        backfill(5)
+    except Exception as e:
+        print('BACKFILL', e)
 
 
 if REQ.get('mode') == 'scout':
     if not ISSUE:
         ISSUE = find_issue()
-    scout(int(os.environ.get('TROIE_READ') or 2))
+    if os.environ.get('TROIE_ONLY') == 'sheets':
+        backfill(int(os.environ.get('TROIE_READ') or 2))
+    else:
+        scout(int(os.environ.get('TROIE_READ') or 2))
 else:
     try:
         read_one(REQ)
