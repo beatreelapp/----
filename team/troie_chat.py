@@ -531,7 +531,12 @@ def scout(max_read=3):
     trends = name_trends(kept[:40], list(old.values()))
     say(found=len(found), kept=len(kept), top=kept[:40], trends=trends, status='done', step='done', ended=int(time.time()))
     print('SCOUT found', len(found), 'kept', len(kept))
-    for x in kept[:max_read]:
+    # never idle: after this round's new ones, the unread ones of older rounds (best likes per day first), tutorials only
+    back = sorted((x for v, x in old.items() if v not in done_ids and v not in {k['vid'] for k in kept} and x.get('tutorial') and x.get('url')),
+                  key=lambda x: (x.get('likes') or 0) / max(1.0, x.get('days') or 1.0), reverse=True)
+    queue = [x for x in kept if x['tutorial']] + back + [x for x in kept if not x['tutorial']]
+    print('QUEUE new', len(kept), 'older unread', len(back))
+    for x in queue[:max_read]:
         name = (x.get('trend') or {}).get('name') or next((t for t in x['hashtags'] if t and t.lower() not in GENERIC), x['author'])
         try:
             read_one({'id': int(time.time() * 1000), 'url': x['url'], 'name': name, 'auto': True, 'vid': x['vid']})
