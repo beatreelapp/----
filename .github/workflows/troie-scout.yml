@@ -1,11 +1,12 @@
 name: Troie scout
-# Automatic search, every hour (his 'non-stop' wish, spread like a human): one round on the tutorial hashtags, cheap filters
-# (1000 likes, 5 months, 15 s - 5 min, no 'template / link in bio'), duplicates removed, already-read videos skipped,
-# then the best few are read (CapCut gate -> Whisper -> OCR). Results go to the issue 'Troie · recettes' (the page shows them).
-# The engine (team/) is read from the branch troie-engine.
+# Automatic search (his 'non-stop' wish): each round wakes the next one, because GitHub's own clock skipped most hours.
+# Round: tutorial hashtags -> cheap filters -> duplicates out -> the best new ones and the older unread ones are read
+# (CapCut gate -> Whisper -> OCR). Results go to the issue 'Troie · recettes' (the page shows them).
+# The gate (team/troie_gate.py) stops everything when the owner presses Stop on the page, and allows at most 12 rounds a day.
+# The clock below is only the spare: it starts the chain again if it ever breaks. The engine is read from the branch troie-engine.
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,19 +18,41 @@ jobs:
   scout:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    outputs:
+      stopped: ${{ steps.gate.outputs.stopped }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           ref: troie-engine
           sparse-checkout: team
-      - uses: actions/setup-python@v5
+      - id: gate
+        run: python3 team/troie_gate.py ${{ github.event_name == 'workflow_dispatch' && 'manual' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: steps.gate.outputs.go == 'true'
+        uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -q -U yt-dlp TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
-      - run: python -u team/troie_chat.py
+      - if: steps.gate.outputs.go == 'true'
+        run: python -m pip install -q -U yt-dlp TikTokApi==7.3.6 faster-whisper rapidocr_onnxruntime imageio-ffmpeg pillow numpy
+      - if: steps.gate.outputs.go == 'true'
+        run: python -u team/troie_chat.py
         env:
           GH_TOKEN: ${{ github.token }}
           TROIE_READ: '4'
           TROIE_DETAILS: '90'
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  next:
+    # rest, then wake the next round (also after a failed round); not when the owner stopped it
+    needs: scout
+    if: ${{ !cancelled() && needs.scout.outputs.stopped != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    permissions:
+      actions: write
+    steps:
+      - run: sleep 6300
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/troie-scout.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
