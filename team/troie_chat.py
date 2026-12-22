@@ -248,6 +248,14 @@ with easing graphs, mirror, masks (line, mirror, circle, feather, with keyframes
 BeatReel does NOT have: freeze frame, reverse, background removal, blend modes, keyframes on an effect's values (beat effects already fade by themselves), camera tracking, 3D zoom, AI generated video or pictures."""
 
 
+# CapCut names -> ours, sure pairs (the AI sometimes misses a name that is in the list)
+ALIAS = [('omnifle', 'Omniflexion', 'same'), ('oblique blur', 'Oblique blur', 'same'), ('pixel stretch', 'Pixel stretch', 'same'), ('ripple', 'Ripple', 'near'), ('negative', 'Invert', 'same'),
+         ('pull in', 'PullIn', 'same'), ('cross shake', 'Camera kick', 'near'), ('turbulence', 'Turbulence', 'near'), ('intense focus', 'Intense focus', 'near'), ('color strobe', 'Strobe', 'near'),
+         ('jitter', 'Jolt', 'near'), ('tyndall', 'Light rays', 'near'), ('tindall', 'Light rays', 'near'), ('wide angle', 'Fisheye', 'near'), ('wide-angle', 'Fisheye', 'near'), ('neon', 'Neon edges', 'near'),
+         ('motion blur', 'Motion blur', 'near'), ('white flash', 'Cinema flash', 'near'), ('hard shake', 'Shake combo', 'near'), ('effects shake', 'Shake combo', 'near'), ('shake effect', 'Shake combo', 'near')]
+KEY = re.compile(r'freez|revers|remov\w* b|background|blend|echo|effect|transition|animation|filter|shake|blur|flash|strobe|glitch|mask|curve|track', re.I)
+
+
 def sheet(st, files=()):
     """one light Gemini request per tutorial: steps -> our nearest tools, what is missing, a draft card. Names are checked against the real lists; the percentage is counted here, not by the AI."""
     try:
@@ -276,8 +284,9 @@ def sheet(st, files=()):
     a = gem("""You are a video editor. Below is a CapCut tutorial from TikTok, as text heard, words seen on the CapCut screen%s.
 Write what the tutorial really does, step by step, and translate each step to the tools of our app BeatReel.
 Rules: only steps you have evidence for (heard or seen); never invent values; if you are not sure, leave the step out. If the tutorial needs AI generated video or pictures set needs_ai true.
-"ours" must be copied exactly from the lists, or one of BeatReel's tools named below, or empty if nothing is near. "how": same = we have it, near = ours looks similar, missing = we cannot do it.
-The trend name is a proper name (song, character, person, place or special name), never words like Song, edit, tutorial, shake; empty if unknown.
+"ours" must be copied exactly from the lists, or one of BeatReel's tools named below, or empty if nothing is near. The same step repeated on other clips is written ONCE. Name the exact CapCut effect / transition / filter in "capcut".
+"how": same = we have it, near = ours looks similar, missing = we cannot do it.
+The trend name is a proper name (song, character, person, place or special name), short (Choso, not Choso Jujutsu Kaisen), never words like Song, edit, tutorial, shake; a song written in the creator's text counts (\"Song: X\" -> X); empty if unknown.
 %s
 Effects: %s
 Looks: %s
@@ -309,12 +318,21 @@ Screen: %s""" % (', and pictures of its screen' if images else '', HAVE, ', '.jo
             ours = fix(ours)
         elif not any(w in ours.lower() for w in tools):
             ours, how = '', 'missing'  # a name we do not have
+        lowc = str(q['capcut']).lower()
+        for k, v, h in ALIAS:
+            if k in lowc and (how != 'same' or not fix(ours)) and v in C['effects'] + C['transitions']:
+                ours, how = v, h
+                break
+        if re.search(r'freez|\brevers|remov\w* (the )?b(ack)?g|blend', lowc) and how != 'missing' and not fix(ours):
+            how = 'missing'
         if how == 'missing':
             ours = ''
         try:
             t = round(float(q.get('t') or 0), 1)
         except Exception:
             t = 0
+        if any(z['capcut'].lower() == lowc or (z['ours'] and z['ours'] == ours and z['how'] == how and KEY.search(lowc) is None) for z in steps):
+            continue  # a repeated step
         steps.append({'t': t, 'capcut': str(q['capcut'])[:120], 'ours': ours[:60], 'how': how, 'ar': str(q.get('ar') or '')[:80]})
     if not steps:
         return None
@@ -322,15 +340,17 @@ Screen: %s""" % (', and pictures of its screen' if images else '', HAVE, ', '.jo
     fx = [[fix(e[0]), round(max(.1, min(1, float(e[1]))), 2)] for e in (c.get('effects') or []) if isinstance(e, list) and len(e) == 2 and fix(e[0]) in C['effects'] and isinstance(e[1], (int, float))]
     num = lambda v, d, lo, hi: max(lo, min(hi, v)) if isinstance(v, (int, float)) else d
     card = {'cut': num(c.get('beats_per_cut'), 1, .5, 8), 'speed': num(c.get('speed'), 1, .3, 3), 'curve': str(c.get('curve') or '')[:20], 'move': c.get('move') if c.get('move') in C['moves'] else '',
-            'transition': fix(c.get('transition')), 'drop': fix(c.get('drop_transition')), 'effects': fx[:5], 'look': fix(c.get('look'))}
-    can = round(100 * sum({'same': 1, 'near': .6, 'missing': 0}[q['how']] for q in steps) / len(steps))
+            'transition': fix(c.get('transition')), 'drop': fix(c.get('drop_transition')), 'effects': fx[:5], 'look': '' if fix(c.get('look')) == 'None' else fix(c.get('look'))}
+    # the steps that make the look (effects, freeze, reverse...) count three times more than split / keyframe steps
+    wt = [3 if KEY.search(q['capcut']) else 1 for q in steps]
+    can = round(100 * sum(w * {'same': 1, 'near': .6, 'missing': 0}[q['how']] for w, q in zip(wt, steps)) / sum(wt))
     if a.get('needs_ai'):
         can = min(can, 20)
     name = str(a.get('name') or '').strip()
     if name.lower() in GENERIC or name.lower() in ('song', 'shake', 'edit', 'unknown', 'none'):
         name = ''
     print('SHEET', name, 'can', can, 'steps', len(steps), 'pictures', len(images), 'silent', silent)
-    return {'v': 1, 'name': name[:40], 'kind': a.get('kind') or 'unknown', 'can': can, 'ai': bool(a.get('needs_ai')), 'sure': int(num(a.get('understood'), 0, 0, 100)), 'silent': silent, 'pics': len(images),
+    return {'v': 2, 'name': name[:40], 'kind': a.get('kind') or 'unknown', 'can': can, 'ai': bool(a.get('needs_ai')), 'sure': int(num(float(re.sub(r'[^0-9.]', '', str(a.get('understood') or 0)) or 0), 0, 0, 100)), 'silent': silent, 'pics': len(images),
             'same': a.get('same_as') if a.get('same_as') in C['edits'] else '', 'say': str(a.get('summary_ar') or '')[:200], 'steps': steps, 'card': card}
 
 
@@ -345,7 +365,7 @@ def backfill(n):
                 j = json.JSONDecoder().raw_decode(c['body'].strip())[0]
             except Exception:
                 continue
-            if isinstance(j, dict) and j.get('kind') == 'troie-result' and j.get('status') == 'done' and j.get('meta') and not j.get('sheet') and (j.get('tries') or 0) < 2:
+            if isinstance(j, dict) and j.get('kind') == 'troie-result' and j.get('status') == 'done' and j.get('meta') and (j.get('sheet') or {}).get('v') != 2 and (j.get('tries') or 0) < 2:
                 todo.append((c['id'], j))
         if len(b) < 100:
             break
