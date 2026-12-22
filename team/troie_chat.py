@@ -350,7 +350,8 @@ Screen: %s""" % (', and pictures of its screen' if images else '', HAVE, ', '.jo
     if name.lower() in GENERIC or name.lower() in ('song', 'shake', 'edit', 'unknown', 'none'):
         name = ''
     print('SHEET', name, 'can', can, 'steps', len(steps), 'pictures', len(images), 'silent', silent)
-    return {'v': 2, 'name': name[:40], 'kind': a.get('kind') or 'unknown', 'can': can, 'ai': bool(a.get('needs_ai')), 'sure': int(num(float(re.sub(r'[^0-9.]', '', str(a.get('understood') or 0)) or 0), 0, 0, 100)), 'silent': silent, 'pics': len(images),
+    # a sheet by the spare AI is weaker: it stays version 1, so Gemini writes it again when it is free
+    return {'v': 2 if WHO['ai'] == 'gemini' else 1, 'by': WHO['ai'], 'name': name[:40], 'kind': a.get('kind') or 'unknown', 'can': can, 'ai': bool(a.get('needs_ai')), 'sure': int(num(float(re.sub(r'[^0-9.]', '', str(a.get('understood') or 0)) or 0), 0, 0, 100)), 'silent': silent, 'pics': len(images),
             'same': a.get('same_as') if a.get('same_as') in C['edits'] else '', 'say': str(a.get('summary_ar') or '')[:200], 'steps': steps, 'card': card}
 
 
@@ -383,7 +384,7 @@ def backfill(n):
         STATE, CID = j, cid
         sh = sheet(j)
         if sh:
-            say(sheet=sh, **({'name': sh['name']} if j.get('auto') and sh['name'] else {}))
+            say(sheet=sh, tries=(j.get('tries') or 0) + (sh['v'] != 2), **({'name': sh['name']} if j.get('auto') and sh['name'] else {}))
         else:
             say(tries=(j.get('tries') or 0) + 1)
 
@@ -471,25 +472,32 @@ def clues(x):
     return tags, words, song
 
 
+WHO = {'ai': 'gemini'}
+
+
 def zai(prompt, images=(), tokens=4000):
     """the spare when Gemini is full: Z.ai's free models (secret ZAI_API_KEY; public tutorials only, never users' videos)"""
     key = os.environ.get('ZAI_API_KEY', '').strip()
     if not key:
         return None
     parts = [{'type': 'text', 'text': prompt}]
+    images = list(images)
+    if len(images) > 8:  # its free server refuses heavy requests when busy
+        images = [images[int(i * (len(images) - 1) / 7)] for i in range(8)]
     for label, data in images:
         parts += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + data}}]
     body = {'model': 'glm-4.6v-flash' if images else 'glm-4.7-flash', 'messages': [{'role': 'user', 'content': parts if images else prompt}], 'max_tokens': tokens, 'temperature': .3, 'thinking': {'type': 'disabled'}}
-    for t in range(2):
+    for t in range(4):
         try:
             rq = urllib.request.Request('https://api.z.ai/api/paas/v4/chat/completions', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
             txt = json.load(urllib.request.urlopen(rq, timeout=180))['choices'][0]['message']['content']
             a = json.JSONDecoder().raw_decode(txt[min(i for i in (txt.find('{'), txt.find('[')) if i >= 0):])[0]
             print('ZAI', body['model'], 'answered')
+            WHO['ai'] = 'zai'
             return a
         except Exception as e:
             print('ZAI', body['model'], str(e)[:150])
-            time.sleep(15)
+            time.sleep(15 + 25 * t)
     return None
 
 
@@ -508,6 +516,7 @@ def gem(prompt, images=(), tokens=4000):
             rq = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % model, data=json.dumps(body).encode(),
                                         headers={'Content-Type': 'application/json', 'x-goog-api-key': key})
             j = json.load(urllib.request.urlopen(rq, timeout=90))
+            WHO['ai'] = 'gemini'
             return json.loads(''.join(q.get('text', '') for q in j['candidates'][0]['content']['parts'] if not q.get('thought')))
         except Exception as e:
             print('GEMINI', model, str(e)[:150])
