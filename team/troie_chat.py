@@ -471,10 +471,32 @@ def clues(x):
     return tags, words, song
 
 
+def zai(prompt, images=(), tokens=4000):
+    """the spare when Gemini is full: Z.ai's free models (secret ZAI_API_KEY; public tutorials only, never users' videos)"""
+    key = os.environ.get('ZAI_API_KEY', '').strip()
+    if not key:
+        return None
+    parts = [{'type': 'text', 'text': prompt}]
+    for label, data in images:
+        parts += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + data}}]
+    body = {'model': 'glm-4.6v-flash' if images else 'glm-4.7-flash', 'messages': [{'role': 'user', 'content': parts if images else prompt}], 'max_tokens': tokens, 'temperature': .3, 'thinking': {'type': 'disabled'}}
+    for t in range(2):
+        try:
+            rq = urllib.request.Request('https://api.z.ai/api/paas/v4/chat/completions', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key})
+            txt = json.load(urllib.request.urlopen(rq, timeout=180))['choices'][0]['message']['content']
+            a = json.JSONDecoder().raw_decode(txt[min(i for i in (txt.find('{'), txt.find('[')) if i >= 0):])[0]
+            print('ZAI', body['model'], 'answered')
+            return a
+        except Exception as e:
+            print('ZAI', body['model'], str(e)[:150])
+            time.sleep(15)
+    return None
+
+
 def gem(prompt, images=(), tokens=4000):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
-        return None
+        return zai(prompt, images, tokens)
     # only the light models: their free allowance is large; the bigger ones (few a day) are kept for the app's assistant
     for model in ('gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'):
         try:
@@ -489,7 +511,7 @@ def gem(prompt, images=(), tokens=4000):
             return json.loads(''.join(q.get('text', '') for q in j['candidates'][0]['content']['parts'] if not q.get('thought')))
         except Exception as e:
             print('GEMINI', model, str(e)[:150])
-    return None
+    return zai(prompt, images, tokens)
 
 
 def named(desc):
