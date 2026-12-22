@@ -1,13 +1,19 @@
-import re,os,sys,json,time,base64,io,urllib.request,urllib.error
-s=open('team/troie_chat.py').read();exec(s[s.index("def zai("):s.index("def gem(")])
-from PIL import Image,ImageDraw
-k=os.environ.get('ZAI_API_KEY','').strip();print('KEY', 'present' if k else 'MISSING', len(k)>20)
-im=Image.new('RGB',(400,500),'black');d=ImageDraw.Draw(im);d.ellipse((100,100,300,300),fill='red');d.text((120,400),'SPLIT  SPEED  42',fill='white');b=io.BytesIO();im.save(b,'JPEG')
-for name,a in (('TEXT',('Answer JSON only: {"sum": 17+25}',)),('VISION',('What shape and colour is in the picture and what words? JSON only: {"shape":"","colour":"","words":""}',[('Picture:',base64.b64encode(b.getvalue()).decode())]))):
-    t=time.time();print(name,zai(*a),round(time.time()-t,1),'s')
-# raw error text if any (never the key)
-for m in ('glm-4.7-flash','glm-4.6v-flash'):
-    try:
-        r=urllib.request.urlopen(urllib.request.Request('https://api.z.ai/api/paas/v4/chat/completions',data=json.dumps({'model':m,'messages':[{'role':'user','content':'say ok'}],'max_tokens':20}).encode(),headers={'Content-Type':'application/json','Authorization':'Bearer '+k}),timeout=90);print('RAW',m,'ok',json.load(r).get('usage'))
-    except urllib.error.HTTPError as e:print('RAW',m,e.code,e.read()[:300])
-    except Exception as e:print('RAW',m,str(e)[:200])
+import os,re,json,sys,time,shutil,subprocess,glob,urllib.request
+s=open('team/troie_chat.py').read();ns={'os':os,'re':re,'json':json,'time':time,'urllib':urllib}
+def cut(a,b):return s[s.index(a):s.index(b,s.index(a))]
+exec("import urllib.request\n"+cut("UI = [","def read_one(")+cut("GENERIC = {","TAGS = [")+cut("SITE = '","def backfill(")+cut("def zai(","def named("),ns)
+req=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/issues/188/comments?per_page=100',headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+P=[]
+for p in (1,2,3):
+    r=urllib.request.Request(req.full_url+'&page=%d'%p,headers=dict(req.header_items()));P+=json.load(urllib.request.urlopen(r))
+J=[]
+for c in P:
+    try:j=json.JSONDecoder().raw_decode(c['body'].strip())[0]
+    except Exception:continue
+    if isinstance(j,dict) and j.get('kind')=='troie-result' and j.get('meta') and j.get('status')=='done':J.append(j)
+print('READ',len(J),'with sheet',sum(1 for j in J if j.get('sheet')))
+def show(n,q):print(n,json.dumps({k:q[k] for k in('name','can','silent','pics','say')},ensure_ascii=False) if q else None, [(x['capcut'][:34],x['how'][0],x['ours']) for x in q['steps']] if q else '')
+os.environ.pop('GEMINI_API_KEY',None)
+ch=next(j for j in J if j['meta']['author']=='hamproject016');show('GEMINI-SAVED',ch.get('sheet'));show('ZAI',ns['sheet'](ch))
+si=next(j for j in J if j['meta']['author']=='bohitocapcutedits');subprocess.run(['yt-dlp','-q','-f','best[vcodec^=h264]/best','-o','v.mp4',si['url']]);os.makedirs('fr',exist_ok=True);subprocess.run(['ffmpeg','-v','error','-i','v.mp4','-vf','fps=2','-q:v','2','fr/%05d.jpg'])
+show('GEMINI-SAVED',si.get('sheet'));show('ZAI',ns['sheet'](si,sorted(glob.glob('fr/*.jpg'))))
